@@ -21,10 +21,15 @@
 mod bridged_engine;
 mod request;
 mod sync_engine;
+// Like `bso::test_utils`, this is small enough to always build rather than
+// hide behind a feature.
+pub mod test_utils;
 
 pub use bridged_engine::BridgedEngineWrapper;
 #[cfg(feature = "sync-client")]
 pub(crate) use request::CollectionPost;
 
 pub use request::{CollectionRequest, RequestOrder};
-pub use sync_engine::{CollSyncIds, EngineSyncAssociation, SyncEngine, SyncEngineId};
+pub use sync_engine::{
+    CollSyncIds, DEFAULT_DOWNLOAD_BATCH_SIZE, EngineSyncAssociation, SyncEngine, SyncEngineId,
+};
