@@ -30,6 +30,7 @@ pub fn dashboards() -> Result<TeamDashboards> {
             SyncEngine::WebextStorage,
         ],
     )?;
+    metrics::sync::build_legacy_dashboard(&mut builder);
 
     metrics::rust_component_errors::build_dashboards(
         &config,
