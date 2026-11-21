@@ -2,6 +2,12 @@
 
 [Full Changelog](In progress)
 
+## ⚠️ Breaking Changes ⚠️
+
+### Nimbus
+
+- The `--pbcopy` flag has been removed from nimbus-cli. ([#7825](https://github.com/mozilla/application-services/pull/7825))
+
 ## ✨ What's Changed ✨
 
 ### Android
@@ -30,6 +36,8 @@
 ### Logins
 - Kotlin: KeyRegenerationEventReason value names now use UPPER_SNAKE_CASE naming.
   e.g. KeyRegenerationEventReason.Lost is now KeyRegenerationEventReason.LOST.
+
+## ✨ What's Changed ✨
 
 ### Sync Manager
 
