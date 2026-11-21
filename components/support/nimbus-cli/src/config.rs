@@ -135,10 +135,10 @@ impl LaunchableApp {
                     bail!("nimbus-cli can only drive iOS applications on macOS");
                 }
 
-                Self::Ios(crate::protocol::IosApp {
-                    device_id: device_id.unwrap_or("booted").into(),
-                    app_id: package.into(),
-                })
+                Self::Ios(crate::protocol::IosApp::new(
+                    device_id.unwrap_or("booted").into(),
+                    package.into(),
+                ))
             }
         })
     }
