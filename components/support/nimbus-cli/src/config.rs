@@ -13,6 +13,7 @@ use maplit::hashmap;
 
 use crate::NimbusApp;
 use crate::cli::Cli;
+use crate::protocol::ios::DEFAULT_SIMULATOR_DEVICE;
 use crate::protocol::{AndroidApp, IosApp, LaunchableApp};
 use crate::version_utils::{is_before, pad_major, pad_major_minor, pad_major_minor_patch};
 
@@ -129,10 +130,10 @@ impl LaunchableApp {
                 package_name: package.into(),
             }),
 
-            App::FirefoxIos => Self::Ios(IosApp {
-                device_id: device_id.unwrap_or("booted").into(),
-                app_id: package.into(),
-            }),
+            App::FirefoxIos => Self::Ios(IosApp::new(
+                device_id.unwrap_or(DEFAULT_SIMULATOR_DEVICE).into(),
+                package.into(),
+            )),
         })
     }
 }
