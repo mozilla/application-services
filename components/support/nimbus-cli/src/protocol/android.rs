@@ -10,7 +10,7 @@ use anyhow::{Result, bail};
 use termcolor::{ColorChoice, StandardStream};
 
 use crate::cmd::write_prompt;
-use crate::protocol::StartAppProtocol;
+use crate::protocol::{LaunchAction, LaunchProtocol};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AndroidApp {
@@ -19,17 +19,10 @@ pub struct AndroidApp {
 }
 
 impl AndroidApp {
-    pub fn build_launch_cmd(&self, protocol: StartAppProtocol) -> Result<Command> {
+    pub fn build_launch_cmd(&self, protocol: LaunchProtocol) -> Result<Command> {
         let mut args = Vec::<Cow<str>>::new();
 
-        let StartAppProtocol {
-            reset_db,
-            experiments,
-            log_state,
-            jexl_expression,
-        } = protocol;
-
-        if log_state || experiments.is_some() || reset_db || jexl_expression.is_some() {
+        if protocol.has_actions() {
             args.extend(["am", "broadcast"].map(Into::into));
             args.extend([
                 "-p".into(),
@@ -42,24 +35,28 @@ impl AndroidApp {
             ]);
             args.extend(["--esn", "nimbus-cli", "--ei", "version", "1"].map(Into::into));
 
-            if reset_db {
+            if protocol.reset_db {
                 args.extend(["--ez", "reset-db", "true"].map(Into::into));
             }
 
-            if let Some(s) = experiments {
-                let json = s.to_string().replace('\'', "&apos;");
-                args.extend(["--es".into(), "experiments".into(), json.into()]);
-            }
-
-            if log_state {
+            if protocol.log_state {
                 args.extend(["--ez", "log-state", "true"].map(Into::into));
             }
 
-            if let Some(expr) = jexl_expression {
-                let escaped = expr.replace('\'', "&apos;");
-                args.extend(["--es", "eval-jexl"].map(Into::into));
-                args.push(escaped.into());
-            };
+            match protocol.action {
+                Some(LaunchAction::SetExperiments(experiments)) => {
+                    let json = experiments.to_string().replace('\'', "&apos;");
+                    args.extend(["--es".into(), "experiments".into(), json.into()]);
+                }
+
+                Some(LaunchAction::EvalJexl(expr)) => {
+                    let escaped = expr.replace('\'', "&apos;");
+                    args.extend(["--es", "eval-jexl"].map(Into::into));
+                    args.push(escaped.into());
+                }
+
+                None => {}
+            }
         } else {
             args.extend(["am", "start"].map(Into::into));
             args.push("-n".into());

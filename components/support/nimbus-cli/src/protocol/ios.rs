@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use termcolor::{ColorChoice, StandardStream};
 
 use crate::cmd::{write_info, write_prompt};
-use crate::protocol::StartAppProtocol;
+use crate::protocol::{LaunchAction, LaunchProtocol};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IosApp {
@@ -19,40 +19,35 @@ pub struct IosApp {
 }
 
 impl IosApp {
-    pub fn build_launch_cmd(&self, protocol: StartAppProtocol) -> Result<Command> {
+    pub fn build_launch_cmd(&self, protocol: LaunchProtocol) -> Result<Command> {
         let mut args: Vec<Cow<str>> = ["simctl", "launch", &self.device_id, &self.app_id]
             .map(Into::into)
             .into();
 
-        let StartAppProtocol {
-            reset_db,
-            experiments,
-            log_state,
-            jexl_expression,
-        } = protocol;
-
-        if log_state || experiments.is_some() || reset_db || jexl_expression.is_some() {
+        if protocol.has_actions() {
             args.extend(["--", "--nimbus-cli", "--version", "1"].map(Into::into));
 
-            if reset_db {
-                // We don't check launch here, because reset-db is never used
-                // without enroll.
+            if protocol.reset_db {
                 args.push("--reset-db".into());
             }
 
-            if let Some(s) = experiments {
-                args.push("--experiments".into());
-                args.push(s.to_string().replace('\'', "&apos;").into());
-            }
-
-            if log_state {
+            if protocol.log_state {
                 args.push("--log-state".into());
             }
 
-            if let Some(expr) = jexl_expression {
-                let escaped = expr.replace('\'', "&apos;");
-                args.push("--eval-jexl".into());
-                args.push(escaped.into());
+            match protocol.action {
+                Some(LaunchAction::SetExperiments(experiments)) => {
+                    args.push("--experiments".into());
+                    args.push(experiments.to_string().replace('\'', "&apos;").into());
+                }
+
+                Some(LaunchAction::EvalJexl(jexl_expression)) => {
+                    let escaped = jexl_expression.replace('\'', "&apos;");
+                    args.push("--eval-jexl".into());
+                    args.push(escaped.into());
+                }
+
+                None => {}
             }
         }
 
