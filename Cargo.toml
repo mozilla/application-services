@@ -165,10 +165,14 @@ debug = true
 lto = "thin"
 
 [patch.crates-io]
-# uniffi is using an experimental ffi based on 0.31.
-uniffi = { git = "https://github.com/mozilla/uniffi-rs.git", rev = "81c5d86ccb453ff4a51e91f03d51aa91a8cc549b" }
-uniffi_bindgen = { git = "https://github.com/mozilla/uniffi-rs.git", rev = "81c5d86ccb453ff4a51e91f03d51aa91a8cc549b" }
-uniffi_pipeline = { git = "https://github.com/mozilla/uniffi-rs.git", rev = "81c5d86ccb453ff4a51e91f03d51aa91a8cc549b" }
+# uniffi is using the experimental FFI from the kotlin-pointer-ffi-0.33 branch
+uniffi = { git = "https://github.com/mozilla/uniffi-rs.git", rev = "786c1ae369e5ec343852f9e41c56472f98a9d99b" }
+uniffi_bindgen = { git = "https://github.com/mozilla/uniffi-rs.git", rev = "786c1ae369e5ec343852f9e41c56472f98a9d99b" }
+uniffi_pipeline = { git = "https://github.com/mozilla/uniffi-rs.git", rev = "786c1ae369e5ec343852f9e41c56472f98a9d99b" }
+# Latest commit from the Glean PR to update to UniFFI 0.33
+# https://github.com/mozilla/glean/pull/3803
+glean = { git = "https://github.com/mozilla/glean.git", rev = "81d2096946eed623fb6643bd581e77c7b86d8334" }
+glean-sym = { git = "https://github.com/mozilla/glean.git", rev = "81d2096946eed623fb6643bd581e77c7b86d8334" }
 # dummy crates for m-c integration hacks.
 mozilla-central-workspace-hack = { path = "monorepo-hacks/workspace-hack" }
 mozbuild = { path = "monorepo-hacks/mozbuild" }

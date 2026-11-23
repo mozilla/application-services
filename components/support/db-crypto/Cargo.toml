@@ -15,7 +15,7 @@ default = []
 keydb = ["nss-as/keydb", "dep:async-trait", "dep:futures"]
 
 [dependencies]
-uniffi = { version = "0.32" }
+uniffi = { version = "0.33" }
 anyhow = "1.0"
 async-trait = { version = "0.1", optional = true }
 error-support = { path = "../error" }
@@ -28,4 +28,4 @@ parking_lot = ">=0.11,<=0.12"
 thiserror = "2"
 
 [build-dependencies]
-uniffi = { version = "0.32", features = ["build"] }
+uniffi = { version = "0.33", features = ["build"] }
