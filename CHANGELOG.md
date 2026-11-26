@@ -20,6 +20,10 @@
 
 - Credit cards can store an optional label (a user-chosen nickname), kept as plain text: `cc_label` on `UpdatableCreditCardFields`, `CreditCard` and `CreditCardCandidate` (defaults to none). On update, a `None` label keeps the stored one and `Some("")` clears it. A v7 schema upgrade adds the column; existing rows have no label. The label syncs as a new optional `cc-label` payload field; older clients round-trip it through the mirror's unknown-fields handling. The change is additive and does not break Kotlin or Swift consumers.
 
+### Nimbus
+
+- `nimbus-cli eval-jexl` will now report errors if it cannot launch the app instead of waiting for evaluation results. ([#7846](https://github.com/mozilla/application-services/pull/7846))
+
 ### Viaduct
 
 - Added proxy support to the Rust (`reqwest`) backend used on iOS: `viaduct_init_backend_rust_with_proxy(proxy_url)` initializes the backend with an HTTP/HTTPS proxy, and `viaduct_backend_rust_set_proxy(proxy_url)` changes or removes it at runtime (e.g. when a VPN is toggled).
