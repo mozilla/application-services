@@ -73,6 +73,39 @@ pub fn query_device_kind(device_id: &str) -> Result<DeviceKind> {
     }
 }
 
+pub fn kill(app: &IosApp) -> Result<()> {
+    let application_path = query_application_path(app)?;
+    let Some(pid) = query_process_id(app, &application_path)? else {
+        return Ok(());
+    };
+
+    let output = IosApp::xcrun()
+        .args([
+            "devicectl",
+            "device",
+            "process",
+            "terminate",
+            "--device",
+            &app.device_id,
+            "--pid",
+            &pid.to_string(),
+            "-j",
+            "-",
+            "-q",
+        ])
+        .output()?;
+
+    if !output.status.success() {
+        report_devicectl_error(
+            "open",
+            &format!("Could not kill {} on device {}", app.app_id, app.device_id),
+            &output.stdout,
+        )?;
+    }
+
+    Ok(())
+}
+
 fn require_devicectl() -> Result<()> {
     const ERR_IS_DEVICECTL_INSTALLED: &str = "Could not query devicectl version: is it installed?";
     const ERR_PARSE: &str = "Could not parse devicectl version";
@@ -101,6 +134,99 @@ fn require_devicectl() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn query_application_path(app: &IosApp) -> Result<String> {
+    assert_eq!(app.get_device_kind()?, DeviceKind::Physical);
+
+    let output = IosApp::xcrun()
+        .args([
+            "devicectl",
+            "device",
+            "info",
+            "apps",
+            "--device",
+            &app.device_id,
+            "--bundle-id",
+            &app.app_id,
+            "--include-default-apps",
+            "-j",
+            "-",
+            "-q",
+        ])
+        .output()?;
+
+    if !output.status.success() {
+        report_devicectl_error(
+            "kill",
+            &format!(
+                "Could not determine application path on device {}",
+                app.device_id
+            ),
+            &output.stdout,
+        )?;
+    }
+
+    let apps = serde_json::from_slice::<DeviceCtlRsp<DeviceCtlApplicationList>>(&output.stdout)
+        .context("Could not parse application list")?
+        .result
+        .apps;
+
+    if apps.is_empty() {
+        bail!(
+            "Could not find the application {} on device {}: is it installed?",
+            app.app_id,
+            app.device_id
+        );
+    } else if apps.len() > 1 {
+        bail!(
+            "Too many results ({}) for application {} on device {}: is it installed?",
+            apps.len(),
+            app.app_id,
+            app.device_id
+        );
+    }
+
+    Ok(format!("{}Client", apps[0].url))
+}
+
+fn query_process_id(app: &IosApp, executable: &str) -> Result<Option<u32>> {
+    assert_eq!(app.get_device_kind()?, DeviceKind::Physical);
+
+    let output = IosApp::xcrun()
+        .args([
+            "devicectl",
+            "device",
+            "info",
+            "processes",
+            "--device",
+            &app.device_id,
+            "-j",
+            "-",
+            "-q",
+        ])
+        .output()?;
+
+    if !output.status.success() {
+        report_devicectl_error(
+            "open",
+            &format!(
+                "Could not determine process ID for {} on device {}",
+                app.app_id, app.device_id
+            ),
+            &output.stdout,
+        )?;
+    }
+
+    let rsp: DeviceCtlRsp<DeviceCtlProcessList> =
+        serde_json::from_slice(&output.stdout).context("Could not parse process list")?;
+
+    Ok(rsp
+        .result
+        .running_processes
+        .iter()
+        .find(|entry| entry.executable.as_deref() == Some(executable))
+        .map(|entry| entry.process_identifier))
 }
 
 fn report_devicectl_error(title: &str, detail: &str, rsp: &[u8]) -> Result<()> {
@@ -137,25 +263,50 @@ fn report_devicectl_error(title: &str, detail: &str, rsp: &[u8]) -> Result<()> {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DeviceCtlRsp<T> {
-    pub result: T,
+struct DeviceCtlRsp<T> {
+    result: T,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DeviceCtlDeviceDetails {
-    pub device_properties: DeviceCtlDeviceProperties,
-    pub hardware_properties: DeviceCtlHardwareProperties,
+struct DeviceCtlDeviceDetails {
+    device_properties: DeviceCtlDeviceProperties,
+    hardware_properties: DeviceCtlHardwareProperties,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DeviceCtlDeviceProperties {
-    pub boot_state: String,
+struct DeviceCtlDeviceProperties {
+    boot_state: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DeviceCtlHardwareProperties {
-    pub reality: String,
+struct DeviceCtlHardwareProperties {
+    reality: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceCtlApplicationList {
+    apps: Vec<DeviceCtlApplicationInfo>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceCtlApplicationInfo {
+    url: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceCtlProcessList {
+    running_processes: Vec<DeviceCtlProcessInfo>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceCtlProcessInfo {
+    executable: Option<String>,
+    process_identifier: u32,
 }
