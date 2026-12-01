@@ -614,7 +614,7 @@ mod tests {
             },
         );
 
-        let client = AdsClient::new(mars_client);
+        let client = new_with_mars_client(mars_client);
         let context_id = client.get_context_id().unwrap();
 
         // Closure to quickly generate mock mockito test with certain expected results.
