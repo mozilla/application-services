@@ -36,10 +36,6 @@ pub struct MozAdsRequestOptions {
     pub flags: Option<HashMap<String, bool>>,
     #[uniffi(default)]
     pub ohttp: Option<bool>,
-
-    // Not part of `AdsRequestOptionPatch`.
-    // TODO: This `defaulting` MUST be tested before merge.
-    // TODO: ensure only passed on tiles. add a test for it.
     #[uniffi(default)]
     pub relevance: Option<HashMap<String, f64>>, // tiles only
 }
