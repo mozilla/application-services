@@ -2,6 +2,29 @@
 
 [Full Changelog](In progress)
 
+## ⚠️ Breaking Changes ⚠️
+
+### Firefox Accounts
+- `check_authorization_status()` now returns the `AuthorizationStatus` enum instead of the
+  `AuthorizationInfo` struct.  The main difference is that applications should now handle
+  `AuthorizationStatus::Unknown` which indicates the check was inconclusive.
+
+### Sync Manager
+
+- Added the `sync_settings.engine_toggled` metric for per-device syncing, which records each time the user toggles an individual sync engine on or off ([#7813](https://github.com/mozilla/application-services/pull/7813)).
+- `SyncEngineSelection.All` is removed, as no app used it. Pass the engines to sync with `SyncEngineSelection.Some`.
+
+## ✨ What's Changed ✨
+
+### Filter Adult
+
+- `import-site-list` now builds `adult_set.bin` from a text file with one base
+  domain per line, instead of from the old `FilterAdult.sys.mjs`.
+
+### Logins
+
+- Added `LoginStore::check_decryptability()`, which counts the stored logins that do not decrypt with the current key without returning or deleting anything, to tell a few unreadable logins apart from a key that no longer fits the store. It fails as soon as the key itself is unavailable, with the key manager's own error (`AuthenticationCanceled`, `MissingKey`, `InvalidKey`, `NSSAuthenticationError`, ...) rather than `UnexpectedLoginsApiError`, instead of asking for the key once per login. ([bug 2095514](https://bugzilla.mozilla.org/show_bug.cgi?id=2095514))
+
 # v162.0 (_2026-11-19_)
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v161.0...v162.0)
@@ -21,6 +44,10 @@ parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/moz
 - Removed the deprecated `FxaRustAuthState` struct and the `get_auth_state()` method.
   Changed `FxaState::Authenticating::initial_state` to store a `FxaState` value.
 
+### Error support
+- Removed the `RustComponentsErrorTelemetry` type.  The Rust code now reports telemetry itself.
+  Use `error_support::report_error` if you want to manually trigger the ping.
+
 ## ✨ What's Changed ✨
 
 ### Android
@@ -34,6 +61,7 @@ parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/moz
 - OHTTP requests always send `X-User-Agent`: the preflight's, else the new `MozAdsClientBuilder.userAgent()`, else viaduct's global default user agent. With none, the request fails.
 - Client-stored fallback default settings for request options (ohttp, blocks, etc) can now be stored on initialization in `MozAdsRequestConfigOptions` or set with `set_request_options`.
 - The HTTP cache no longer keeps a response past its `Cache-Control: max-age` when the response was already old on arrival, for example a preflight served from the platform's HTTP cache.
+- An invalid `MozAdsCacheConfig` setting (a TTL or size out of range, or a blank path) now falls back to its own default and keeps the others, instead of dropping the whole configuration for a cache in memory. It is still recorded in `build_cache_error`.
 
 ### Autofill
 
@@ -62,6 +90,10 @@ parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/moz
 ### Sync Manager
 
 - `EngineChoicesModel.Device` implements per-device engine choices. It's for testing only for now.
+
+### Tabs
+
+- New optional `tabsDisabled` field in the tabs record. Clients set it with `LocalTabsInfo.tabs_disabled` and read it with `ClientRemoteTabs.tabs_disabled`.
 
 ## ⚠️ Breaking Changes ⚠️
 
