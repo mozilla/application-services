@@ -1710,6 +1710,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "formdrafts"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "db-crypto",
+ "error-support",
+ "lazy_static",
+ "nss-as",
+ "parking_lot",
+ "rusqlite",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "sql-support",
+ "sync-guid",
+ "sync15",
+ "thiserror 2.0.20",
+ "uniffi",
+ "url",
+]
+
+[[package]]
 name = "fragile"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2845,6 +2867,7 @@ dependencies = [
  "crashtest",
  "db-crypto",
  "error-support",
+ "formdrafts",
  "fxa-client",
  "fxcontainers",
  "glean-sym",
@@ -2895,6 +2918,7 @@ dependencies = [
  "crashtest",
  "db-crypto",
  "error-support",
+ "formdrafts",
  "fxa-client",
  "glean-sym",
  "init_rust_components",
@@ -4689,6 +4713,7 @@ dependencies = [
  "anyhow",
  "autofill",
  "error-support",
+ "formdrafts",
  "interrupt-support",
  "lazy_static",
  "logins",
