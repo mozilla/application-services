@@ -6,8 +6,6 @@
 use crate::ads::{AdImage, AdImageOrSpoc, AdSpoc, AdTile};
 #[cfg(feature = "stateful")]
 use crate::ads_store::AdsStore;
-use crate::bytesize::ByteSize;
-use crate::http_cache::HttpCache;
 use crate::mars::ad_request::AdPlacementRequest;
 use crate::mars::ad_response::AdResponse;
 use crate::mars::error::{RecordClickError, RecordImpressionError, ReportAdError};
@@ -536,7 +534,12 @@ mod tests {
     fn test_record_click_invalidates_cache() {
         viaduct_dev::init_backend_dev();
         let cache = memory_http_cache();
-        let mars_client = MARSClient::new(Environment::Test, Some(cache), None);
+        let mars_client = MARSClient::new(
+            Environment::Test,
+            Some(cache),
+            None,
+            AdsRequestOptions::default(),
+        );
         let ads_client = new_with_mars_client(mars_client);
 
         let response = get_example_happy_image_response();
@@ -581,21 +584,20 @@ mod tests {
     #[test]
     fn test_default_settings_are_sent_to_mars() {
         viaduct_dev::init_backend_dev();
-
-        let config = AdsClientConfig {
-            cache_config: None,
-            environment: Environment::Test,
-            #[cfg(feature = "stateful")]
-            store_config: None,
-            user_agent: None,
-            request_options: AdsRequestOptions {
+        let cache = memory_http_cache();
+        let mars_client = MARSClient::new(
+            Environment::Test,
+            Some(cache),
+            None,
+            AdsRequestOptions {
                 blocks: vec!["test_block_0".to_string()],
                 flags: HashMap::from_iter([("test_flag_0".to_owned(), true)]),
                 relevance: HashMap::from_iter([("sports".to_owned(), 0.8)]),
                 ..Default::default()
             },
-        };
-        let client = AdsClient::new(config);
+        );
+
+        let client = AdsClient::new(mars_client);
         let context_id = client.get_context_id().unwrap();
 
         // Closure to quickly generate mock mockito test with certain expected results.

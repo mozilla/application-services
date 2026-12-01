@@ -12,8 +12,7 @@ use crate::bytesize::ByteSize;
 use crate::client::builder::AdsClientBuilder;
 use crate::http_cache::CachePolicy;
 use crate::mars::ad_request::{AdContentCategory, AdPlacementRequest, IABContentTaxonomy};
-use crate::mars::{AdsRequestOptionPatch, ReportReason};
-use crate::mars::{AdsRequestOptions, Environment};
+use crate::mars::{AdsRequestOptionPatch, Environment, ReportReason};
 use crate::AdsClientUrl;
 use crate::MozAdsClient;
 use parking_lot::Mutex;
@@ -107,7 +106,6 @@ pub struct MozAdsClientBuilder(Mutex<MozAdsClientBuilderInner>);
 struct MozAdsClientBuilderInner {
     builder: AdsClientBuilder,
     telemetry: Option<Arc<dyn MozAdsTelemetry>>,
-    request_options: AdsRequestOptions,
 }
 
 impl Default for MozAdsClientBuilder {
@@ -157,15 +155,10 @@ impl MozAdsClientBuilder {
     /// Each new request is another patch (eg: calling this repeatedly for each individual setting, or
     /// calling it once with all of them, should result in the same behavior).
     pub fn request_options(self: Arc<Self>, request_options: MozAdsRequestOptions) -> Arc<Self> {
-        self.0.lock().request_options.patch(request_options.into());
-        self
-    }
-
-    /// Sets defaults for request-level options (OHTTP, etc.). These are overridable on a per-request basis.
-    /// Each new request is another patch (eg: calling this repeatedly for each individual setting, or
-    /// calling it once with all of them, should result in the same behavior).
-    pub fn request_options(self: Arc<Self>, request_options: MozAdsRequestOptions) -> Arc<Self> {
-        self.0.lock().request_options.patch(request_options.into());
+        self.0
+            .lock()
+            .builder
+            .request_options(request_options.into());
         self
     }
 
@@ -647,7 +640,7 @@ mod tests {
 
         // Builder starts with expected `AdsRequestOptions`
         let mut expected = AdsRequestOptions::default();
-        assert_eq!(builder.0.lock().request_options, expected);
+        assert_eq!(builder.0.lock().builder.request_options, expected);
 
         // Options can be changed.
         expected.blocks = vec!["test_block_0".to_string()];
@@ -657,7 +650,7 @@ mod tests {
             ohttp: Some(true),
             ..Default::default()
         });
-        assert_eq!(builder.0.lock().request_options, expected);
+        assert_eq!(builder.0.lock().builder.request_options, expected);
 
         // Options can be changed on a per-field basis. Unchanged options don't reset.
         expected.blocks = vec!["test_block_1".to_string()];
@@ -666,6 +659,6 @@ mod tests {
             blocks: Some(vec!["test_block_1".to_string()]),
             ..Default::default()
         });
-        assert_eq!(builder.0.lock().request_options, expected);
+        assert_eq!(builder.0.lock().builder.request_options, expected);
     }
 }
