@@ -40,9 +40,10 @@ pub enum SyncReason {
     Backgrounded,
 }
 
+/// The engines to sync. Only `Some` exists; this remains an enum to avoid
+/// breaking callers, and may become a plain list of engine names.
 #[derive(Debug, uniffi::Enum)]
 pub enum SyncEngineSelection {
-    All,
     Some { engines: Vec<String> },
 }
 
@@ -82,6 +83,9 @@ pub struct SyncResult {
     /// update the local state (ie, to ensure that their Sync UI correctly
     /// reflects what engines are enabled and disabled), because these could
     /// change after every sync.
+    /// Always `None` when using `EngineChoicesModel::Device`, device's engine
+    /// choices are local without remote updates. `None` means "no change", not
+    /// "nothing declined".
     pub declined: Option<Vec<String>>,
     /// Earliest time that the next sync should happen at
     pub next_sync_allowed_at: Option<SystemTime>,
