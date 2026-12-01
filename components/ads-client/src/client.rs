@@ -242,8 +242,14 @@ impl AdsClientInner {
     pub(crate) fn request_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        mut request_options: Option<AdsRequestOptionPatch>,
     ) -> Result<HashMap<String, AdImage>, RequestAdsError> {
+        // Strip relevance. Explicitly set to empty by using Some().
+        // Only tiles requests, or generic requests (which may include tiles), can include relevance.
+        if let Some(ref mut request_options) = request_options {
+            request_options.relevance = Some(HashMap::new());
+        }
+
         let response = self
             .request_ads(ad_placement_requests, request_options)
             .inspect_err(|e| {
@@ -257,8 +263,14 @@ impl AdsClientInner {
     pub(crate) fn request_spoc_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        mut request_options: Option<AdsRequestOptionPatch>,
     ) -> Result<HashMap<String, Vec<AdSpoc>>, RequestAdsError> {
+        // Strip relevance. Explicitly set to empty by using Some().
+        // Only tiles requests, or generic requests (which may include tiles), can include relevance.
+        if let Some(ref mut request_options) = request_options {
+            request_options.relevance = Some(HashMap::new());
+        }
+
         let result = self.request_ads(ad_placement_requests, request_options);
         result
             .inspect_err(|e| {
@@ -277,8 +289,13 @@ impl AdsClientInner {
     pub(crate) fn request_spoc_or_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        mut request_options: Option<AdsRequestOptionPatch>,
     ) -> Result<HashMap<String, Vec<AdImageOrSpoc>>, RequestAdsError> {
+        // Strip relevance. Explicitly set to empty by using Some().
+        // Only tiles requests, or generic requests (which may include tiles), can include relevance.
+        if let Some(ref mut request_options) = request_options {
+            request_options.relevance = Some(HashMap::new());
+        }
         let result = self.request_ads(ad_placement_requests, request_options);
         result
             .inspect_err(|e| {
@@ -736,6 +753,95 @@ mod tests {
                 ..Default::default()
             }),
         );
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+    }
+
+    // Currently, relevance is only a desired field to be passed for tiles.
+    // We do not currently support passing this for images or spocs.
+    // As a result, we explicitly remove any passed relevance field by overriding them.
+    // Thus, no matter where relevance is set (either passed in or set as a default), it should not make it to the request stage.
+    #[test]
+    fn test_relevance_only_on_tile() {
+        viaduct_dev::init_backend_dev();
+        // `relevance` is passed here as a default setting, so that every result should include it.
+        let mars_client = MARSClient::new(
+            Environment::Test,
+            None,
+            None,
+            AdsRequestOptions {
+                relevance: HashMap::from_iter([("sports".to_owned(), 0.8)]),
+                ..Default::default()
+            },
+        );
+        let client = new_with_mars_client(mars_client);
+
+        let context_id = client.get_context_id().unwrap();
+
+        // In addition, we create a patch that would overwrite the default settings with a new relevance.
+        // That way, we are blocking relevance from getting through in both cases.
+        let relevance_patch = Some(AdsRequestOptionPatch {
+            relevance: Some(HashMap::from_iter([("sports".to_owned(), 0.8)])),
+            ..Default::default()
+        });
+
+        // Closure to quickly generate mock mockito test with certain expected results.
+        let mockito_adder = |relevance: HashMap<String, f64>, expected_response: AdResponse| {
+            let mut body = serde_json::json!({
+                "placements": serde_json::to_value(make_happy_placement_requests()).unwrap()
+            });
+            if !relevance.is_empty() {
+                body["relevance"] = serde_json::to_value(relevance).unwrap();
+            } else {
+                // If relevance is not passed, we need to pass context id (we expect one or the other).
+                body["context_id"] = serde_json::to_value(context_id.clone()).unwrap();
+            }
+
+            let m: mockito::Mock = mockito::mock("POST", "/ads")
+                .match_body(mockito::Matcher::Json(body))
+                .with_status(200)
+                .with_header("content-type", "application/json")
+                .with_body(serde_json::to_string(&expected_response.data).unwrap())
+                .create();
+            m
+        };
+
+        // Tiles call can successfully pass relevance
+        let m = mockito_adder(
+            HashMap::from_iter([("sports".to_owned(), 0.8)]),
+            get_example_happy_uatile_response(),
+        );
+        let result =
+            client.request_tile_ads(make_happy_placement_requests(), relevance_patch.clone());
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Images call does not pass relevance, even if it's explicitly included.
+        let m = mockito_adder(HashMap::new(), get_example_happy_image_response());
+        let result =
+            client.request_image_ads(make_happy_placement_requests(), relevance_patch.clone());
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Spocs call does not pass relevance, even if it's explicitly included.
+        let m = mockito_adder(HashMap::new(), get_example_happy_spoc_response());
+        let result =
+            client.request_spoc_ads(make_happy_placement_requests(), relevance_patch.clone());
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // spocs_or_image call does not pass relevance, even if it's explicitly included.
+        let m = mockito_adder(HashMap::new(), get_example_happy_spoc_response());
+        let result = client
+            .request_spoc_or_image_ads(make_happy_placement_requests(), relevance_patch.clone());
         assert!(result.is_ok());
         m.assert();
         drop(m);
