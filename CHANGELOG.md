@@ -36,6 +36,7 @@
 
 - Content signatures are now verified against a payload that includes the collection identifier (`"{bid}/{cid}"`), binding signatures to their collection. ([remote-settings#1650](https://github.com/mozilla/remote-settings/pull/1650))
 - Upgraded `canonical_json` to 0.7.0, which sorts object keys regardless of `serde_json`'s `preserve_order` feature.
+- Content signature verification failures no longer fail the sync. The synced data is kept, a warning is logged and, when syncing through `RemoteSettingsService::sync()`, the error is reported in uptake telemetry. The previous reset-and-retry on verification failure has been removed. Signatures are not enforced yet: this only takes effect when the `signatures` feature is enabled.
 
 # v162.0 (_2026-11-19_)
 
