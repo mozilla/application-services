@@ -9,6 +9,10 @@
   `AuthorizationInfo` struct.  The main difference is that applications should now handle
   `AuthorizationStatus::Unknown` which indicates the check was inconclusive.
 
+### Logins
+- Kotlin: KeyRegenerationEventReason value names now use UPPER_SNAKE_CASE naming.
+  e.g. KeyRegenerationEventReason.Lost is now KeyRegenerationEventReason.LOST.
+
 ### Sync Manager
 
 - Added the `sync_settings.engine_toggled` metric for per-device syncing, which records each time the user toggles an individual sync engine on or off ([#7813](https://github.com/mozilla/application-services/pull/7813)).
@@ -21,6 +25,9 @@
 - `import-site-list` now builds `adult_set.bin` from a text file with one base
   domain per line, instead of from the old `FilterAdult.sys.mjs`.
 
+### SQL support
+
+- Components no longer keep SQLite temp storage in memory on 32-bit targets other than Android, so large write statements spill their statement journal to a file instead of exhausting the address space ([bug 2096379](https://bugzilla.mozilla.org/show_bug.cgi?id=2096379)).
 ### Logins
 
 - Added `LoginStore::check_decryptability()`, which counts the stored logins that do not decrypt with the current key without returning or deleting anything, to tell a few unreadable logins apart from a key that no longer fits the store. It fails as soon as the key itself is unavailable, with the key manager's own error (`AuthenticationCanceled`, `MissingKey`, `InvalidKey`, `NSSAuthenticationError`, ...) rather than `UnexpectedLoginsApiError`, instead of asking for the key once per login. ([bug 2095514](https://bugzilla.mozilla.org/show_bug.cgi?id=2095514))
@@ -34,6 +41,8 @@
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v161.0...v162.0)
 
+## ⚠️ Breaking Changes ⚠️
+
 ### Nimbus
 
 - Support for generating FML IR files has been removed from nimbus-fml. ([#7782](https://github.com/mozilla/application-services/pull/7782))
@@ -42,8 +51,6 @@
 - `nimbus_fml::do_main` no longer takes a vector of CLI arguments and instead
 parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/mozilla/application-services/pull/7784))
 - Support for Focus (iOS and Android) has been removed from `nimbus-cli`. ([#7787](https://github.com/mozilla/application-services/pull/7787))
-
-## ⚠️ Breaking Changes ⚠️
 
 ### Firefox Accounts
 - Removed the deprecated `FxaRustAuthState` struct and the `get_auth_state()` method.
