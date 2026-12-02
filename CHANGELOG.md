@@ -1,6 +1,10 @@
-# v163.0 (In progress)
+# v164.0 (In progress)
 
 [Full Changelog](In progress)
+
+# v163.0 (_2026-12-02_)
+
+[Full Changelog](https://github.com/mozilla/application-services/compare/v162.0...v163.0)
 
 ## ⚠️ Breaking Changes ⚠️
 
