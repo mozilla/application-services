@@ -37,6 +37,10 @@
 - Content signatures are now verified against a payload that includes the collection identifier (`"{bid}/{cid}"`), binding signatures to their collection. ([remote-settings#1650](https://github.com/mozilla/remote-settings/pull/1650))
 - Upgraded `canonical_json` to 0.7.0, which sorts object keys regardless of `serde_json`'s `preserve_order` feature.
 
+### Ads Client
+
+- The return structure of ads was changed slightly: `block_key` is made to be an `Option` and `priority` is made to be signed (`i32`).
+
 # v162.0 (_2026-11-19_)
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v161.0...v162.0)
