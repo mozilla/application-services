@@ -119,8 +119,13 @@ impl SyncEngine for FormDraftsEngine {
         let now = store::now_millis();
 
         let mut incoming_telemetry = telemetry::EngineIncoming::new();
-        for bso in incoming {
-            let content = bso.into_content::<FormDraftRecord>();
+        // Tombstones carry no time, so they go last: a draft for the same page
+        // under another guid must first be merged, or its newer edit is lost.
+        let (tombstones, contents): (Vec<_>, Vec<_>) = incoming
+            .into_iter()
+            .map(|bso| bso.into_content::<FormDraftRecord>())
+            .partition(|content| matches!(content.kind, IncomingKind::Tombstone));
+        for content in contents.into_iter().chain(tombstones) {
             match content.kind {
                 IncomingKind::Tombstone => {
                     let guid = content.envelope.id;
@@ -308,14 +313,44 @@ fn apply_incoming(
         }
     }
 
-    // Another draft for the same page: keep the newer one, tombstone the other.
+    // Another draft for the same page, begun on another device: every device
+    // keeps the smaller guid, so they agree whatever synced when, and the
+    // newer content. The other guid is deleted everywhere.
     if let Some(other) = find_other_draft_for_url(conn, &record.url, guid)? {
-        if other.time_modified > record.time_modified {
+        let local_is_newer = other.time_modified > record.time_modified;
+        if other.guid.as_str() < guid {
+            if !local_is_newer {
+                conn.execute(
+                    "UPDATE drafts SET format_version = :format_version,
+                                       form_data_enc = :form_data_enc,
+                                       device_name = :device_name,
+                                       time_modified = :time_modified,
+                                       sync_change_counter = MAX(sync_change_counter, 1)
+                     WHERE guid = :guid",
+                    named_params! {
+                        ":guid": other.guid,
+                        ":format_version": record.format_version,
+                        ":form_data_enc": store::encrypt(encdec, &record.form_data)?,
+                        ":device_name": record.device_name,
+                        ":time_modified": record.time_modified,
+                    },
+                )?;
+            }
+            store::insert_tombstone(conn, guid, now)?;
+            return Ok(true);
+        }
+        if local_is_newer {
             conn.execute(
-                "DELETE FROM drafts WHERE guid = :guid",
+                "DELETE FROM tombstones WHERE guid = :guid",
                 named_params! { ":guid": guid },
             )?;
-            store::insert_tombstone(conn, guid, now)?;
+            conn.execute(
+                "UPDATE drafts SET guid = :guid,
+                                   sync_change_counter = MAX(sync_change_counter, 1)
+                 WHERE guid = :other",
+                named_params! { ":guid": guid, ":other": other.guid },
+            )?;
+            store::insert_tombstone(conn, &other.guid, now)?;
             return Ok(true);
         }
         store::delete_with_tombstones(conn, &[other.guid])?;
@@ -678,17 +713,49 @@ mod tests {
         server.sync(&a, "Laptop");
         server.sync(&b, "Phone");
         server.sync(&a, "Laptop");
+        // Both keep the smaller guid, with the newer content.
+        let (kept, dropped) = if older.guid < newer.guid {
+            (&older.guid, &newer.guid)
+        } else {
+            (&newer.guid, &older.guid)
+        };
         for store in [&a, &b] {
             let drafts = store.list().unwrap();
             assert_eq!(drafts.len(), 1);
-            assert_eq!(drafts[0].guid, newer.guid);
+            assert_eq!(&drafts[0].guid, kept);
             assert_eq!(
                 form_data(store, "https://example.com/").unwrap(),
                 r#"{"from":"b"}"#
             );
         }
-        // The older record was deleted on the server too.
-        assert_eq!(server.payload(&older.guid)["deleted"], true);
+        // The other record was deleted on the server too.
+        assert_eq!(server.payload(dropped)["deleted"], true);
+    }
+
+    /// Both devices started a draft for the same page, and one keeps editing
+    /// while the other syncs: the latest edit must survive on both.
+    #[test]
+    fn test_two_drafts_for_one_page_while_editing() {
+        for _ in 0..20 {
+            let (a, b) = (Arc::new(new_store()), Arc::new(new_store()));
+            let mut server = Server::default();
+            let url = "https://example.com/";
+            let first = a.save(input(url, r#"{"from":"a1"}"#)).unwrap();
+            set_time_modified(&a, &first.guid, first.time_modified - 20_000);
+            let other = b.save(input(url, r#"{"from":"b1"}"#)).unwrap();
+            set_time_modified(&b, &other.guid, other.time_modified - 10_000);
+
+            server.sync(&a, "Laptop");
+            server.sync(&b, "Phone");
+            a.save(input(url, r#"{"from":"a2"}"#)).unwrap();
+            server.sync(&a, "Laptop");
+            server.sync(&b, "Phone");
+
+            for store in [&a, &b] {
+                assert_eq!(store.list().unwrap().len(), 1);
+                assert_eq!(form_data(store, url).as_deref(), Some(r#"{"from":"a2"}"#));
+            }
+        }
     }
 
     #[test]
