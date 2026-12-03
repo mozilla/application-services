@@ -2,6 +2,12 @@
 
 [Full Changelog](In progress)
 
+## ✨ What's Changed ✨
+
+### Android
+
+- Upgraded Kotlin from 2.4.21 to 2.5.0.
+
 # v163.0 (_2026-12-02_)
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v162.0...v163.0)
