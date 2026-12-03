@@ -27,6 +27,10 @@ struct Cli {
     #[arg(long)]
     proxy: Option<String>,
 
+    /// `Proxy-Authorization` header value to send to the proxy (e.g. "Bearer <token>")
+    #[arg(long, requires = "proxy")]
+    proxy_authorization: Option<String>,
+
     #[command(subcommand)]
     command: Commands,
 }
@@ -90,7 +94,7 @@ fn main() -> Result<()> {
                 RequestType::Post => make_post_request()?,
             };
 
-            init_backend(cli.proxy)?;
+            init_backend(cli.proxy, cli.proxy_authorization)?;
             let mut settings = ClientSettings::default();
             if let Some(timeout) = cli.timeout {
                 settings.timeout = timeout;
@@ -107,7 +111,13 @@ fn main() -> Result<()> {
             gateway_host,
             channel,
         } => {
-            return run_ohttp_example(cli.proxy, relay_url, gateway_host, channel);
+            return run_ohttp_example(
+                cli.proxy,
+                cli.proxy_authorization,
+                relay_url,
+                gateway_host,
+                channel,
+            );
         }
     }
 
@@ -117,13 +127,14 @@ fn main() -> Result<()> {
 #[cfg(feature = "ohttp")]
 fn run_ohttp_example(
     proxy: Option<String>,
+    proxy_authorization: Option<String>,
     relay_url: String,
     gateway_host: String,
     channel: String,
 ) -> Result<()> {
     // Step 1: Initialize viaduct backend
     println!("Initializing viaduct backend...");
-    init_backend(proxy)?;
+    init_backend(proxy, proxy_authorization)?;
     println!("Backend initialized successfully");
 
     // Step 2: Configure the OHTTP channel
@@ -156,9 +167,11 @@ fn run_ohttp_example(
     Ok(())
 }
 
-fn init_backend(proxy: Option<String>) -> Result<()> {
+fn init_backend(proxy: Option<String>, authorization: Option<String>) -> Result<()> {
     match proxy {
-        Some(proxy_url) => viaduct_backend_rust::viaduct_init_backend_rust_with_proxy(proxy_url),
+        Some(url) => viaduct_backend_rust::viaduct_init_backend_rust_with_proxy(
+            viaduct_backend_rust::ProxyConfig { url, authorization },
+        ),
         None => {
             viaduct_backend_rust::viaduct_init_backend_rust();
             Ok(())
