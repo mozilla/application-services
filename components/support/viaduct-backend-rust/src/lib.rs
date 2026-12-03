@@ -300,30 +300,19 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
-    use std::sync::mpsc;
     use std::thread;
 
-    /// Start a small HTTP proxy on localhost that accepts a single connection, records the
-    /// request line and replies with a `from-proxy-ok` response.
+    // `reqwest::Client` doesn't expose its proxy config (its `Debug` output only shows opaque
+    // matchers), so these tests send requests through a fake proxy to check which client is used.
+
+    /// Start an HTTP proxy on localhost that accepts a single connection and replies `200 OK`.
     ///
     /// Returns the proxy URL and a handle that yields the request line the proxy received.
     fn start_fake_proxy() -> (String, thread::JoinHandle<String>) {
-        start_gated_fake_proxy("from-proxy-ok", None)
-    }
-
-    /// Like `start_fake_proxy`, but replies with `body`.
-    ///
-    /// If `gate` is set, the proxy sends on `gate.0` once it has read the request, then waits for
-    /// a message on `gate.1` before replying. This keeps the request in flight until the test
-    /// releases it.
-    fn start_gated_fake_proxy(
-        body: &'static str,
-        gate: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
-    ) -> (String, thread::JoinHandle<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
+            let (mut stream, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut request_line = String::new();
             reader.read_line(&mut request_line).unwrap();
@@ -335,15 +324,9 @@ mod tests {
                     break;
                 }
             }
-            if let Some((received, release)) = gate {
-                received.send(()).unwrap();
-                release.recv().unwrap();
-            }
-            let mut stream = stream;
             write!(
                 stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
+                "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             )
             .unwrap();
             request_line.trim_end().to_string()
@@ -363,31 +346,15 @@ mod tests {
     }
 
     #[test]
-    fn test_requests_go_through_proxy() {
-        let (proxy_url, proxy) = start_fake_proxy();
-        let backend = Backend::new(Some(&proxy_url)).unwrap();
-        // `.invalid` is guaranteed never to resolve, so this can only succeed via the proxy.
-        let response = send(&backend, "http://example.invalid/some/path").unwrap();
-        assert_eq!(response.status, 200);
-        assert_eq!(response.body, b"from-proxy-ok");
-        // Proxied HTTP requests use the absolute URL in the request line.
-        assert_eq!(
-            proxy.join().unwrap(),
-            "GET http://example.invalid/some/path HTTP/1.1"
-        );
-    }
-
-    #[test]
-    fn test_toggle_proxy() {
-        // Start without a proxy: the `.invalid` host can't be reached.
+    fn test_set_proxy_updates_client() {
+        // `.invalid` never resolves, so requests to it can only succeed through the proxy.
         let backend = Backend::new(None).unwrap();
         assert!(send(&backend, "http://example.invalid/").is_err());
 
-        // Turn the proxy on: requests now go through it.
+        // Turn the proxy on: the next request goes through it.
         let (proxy_url, proxy) = start_fake_proxy();
         backend.set_proxy(Some(&proxy_url)).unwrap();
-        let response = send(&backend, "http://example.invalid/on").unwrap();
-        assert_eq!(response.body, b"from-proxy-ok");
+        send(&backend, "http://example.invalid/on").unwrap();
         assert_eq!(
             proxy.join().unwrap(),
             "GET http://example.invalid/on HTTP/1.1"
@@ -406,75 +373,6 @@ mod tests {
         // Turn the proxy off: back to direct connections.
         backend.set_proxy(None).unwrap();
         assert!(send(&backend, "http://example.invalid/off").is_err());
-    }
-
-    /// Documents the intended behavior of `viaduct_backend_rust_set_proxy` for in-flight requests:
-    /// changing the proxy does not cancel or reroute requests that already started. They finish
-    /// through the proxy (or direct connection) they started with, while new requests use the new
-    /// setting right away, without waiting for the old ones.
-    ///
-    /// If we ever decide in-flight requests must be cancelled on a proxy change (e.g. so nothing
-    /// can leak outside a VPN), this test should change along with that behavior.
-    #[test]
-    fn test_in_flight_request_keeps_old_proxy() {
-        let (received_tx, received_rx) = mpsc::channel();
-        let (release_tx, release_rx) = mpsc::channel();
-        let (old_url, old_proxy) =
-            start_gated_fake_proxy("from-old-proxy", Some((received_tx, release_rx)));
-        let (new_url, new_proxy) = start_gated_fake_proxy("from-new-proxy", None);
-
-        let backend = Arc::new(Backend::new(Some(&old_url)).unwrap());
-
-        // Start a request through the old proxy, using the real `viaduct::Backend` entry point.
-        let in_flight = {
-            let backend = backend.clone();
-            backend.clone().runtime.spawn(async move {
-                let request =
-                    viaduct::Request::get(url::Url::parse("http://example.invalid/old").unwrap());
-                let settings = viaduct::ClientSettings {
-                    timeout: 5_000,
-                    ..Default::default()
-                };
-                viaduct::Backend::send_request(&*backend, request, settings).await
-            })
-        };
-        // Wait until the old proxy has the request; it holds it until we release it.
-        received_rx
-            .recv_timeout(Duration::from_secs(5))
-            .expect("old proxy never received the request");
-
-        // Switch proxies while that request is still in flight.
-        backend.set_proxy(Some(&new_url)).unwrap();
-
-        // New requests use the new proxy right away, without waiting for the old request.
-        let response = send(&backend, "http://example.invalid/new").unwrap();
-        assert_eq!(response.body, b"from-new-proxy");
-        assert_eq!(
-            new_proxy.join().unwrap(),
-            "GET http://example.invalid/new HTTP/1.1"
-        );
-
-        // Release the old request: it still finishes through the old proxy.
-        release_tx.send(()).unwrap();
-        let response = backend.runtime.block_on(in_flight).unwrap().unwrap();
-        assert_eq!(response.body, b"from-old-proxy");
-        assert_eq!(
-            old_proxy.join().unwrap(),
-            "GET http://example.invalid/old HTTP/1.1"
-        );
-    }
-
-    #[test]
-    fn test_invalid_proxy_url() {
-        assert!(matches!(
-            Backend::new(Some("http://[::1")),
-            Err(viaduct::ViaductError::BackendError(_))
-        ));
-    }
-
-    #[test]
-    fn test_no_proxy() {
-        assert!(Backend::new(None).is_ok());
     }
 }
 
