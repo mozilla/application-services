@@ -10,9 +10,10 @@ use crate::ads::{
 };
 use crate::bytesize::ByteSize;
 use crate::client::builder::AdsClientBuilder;
+use crate::client::AdsRequestOptionOverride;
 use crate::http_cache::CachePolicy;
 use crate::mars::ad_request::{AdContentCategory, AdPlacementRequest, IABContentTaxonomy};
-use crate::mars::{AdsRequestOptionPatch, Environment, ReportReason};
+use crate::mars::{Environment, ReportReason};
 use crate::AdsClientUrl;
 use crate::MozAdsClient;
 use parking_lot::Mutex;
@@ -40,9 +41,9 @@ pub struct MozAdsRequestOptions {
     pub relevance: Option<HashMap<String, f64>>, // tiles only
 }
 
-impl From<MozAdsRequestOptions> for AdsRequestOptionPatch {
+impl From<MozAdsRequestOptions> for AdsRequestOptionOverride {
     fn from(opt: MozAdsRequestOptions) -> Self {
-        AdsRequestOptionPatch {
+        AdsRequestOptionOverride {
             flags: opt.flags,
             cache_policy: opt.cache_policy.map(|policy| policy.into()),
             ohttp: opt.ohttp,
@@ -537,7 +538,7 @@ impl From<&MozAdsPlacementRequestWithCount> for AdPlacementRequest {
 #[cfg(test)]
 mod tests {
     use crate::{
-        mars::AdsRequestOptions, telemetry, test_utils::NoopMozAdsTelemetry, MozAdsCacheConfig,
+        client::AdsRequestOptions, telemetry, test_utils::NoopMozAdsTelemetry, MozAdsCacheConfig,
         MozAdsClientBuilder, MozAdsRequestOptions,
     };
     use std::sync::Arc;

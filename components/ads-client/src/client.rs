@@ -6,10 +6,11 @@
 use crate::ads::{AdImage, AdImageOrSpoc, AdSpoc, AdTile};
 #[cfg(feature = "stateful")]
 use crate::ads_store::AdsStore;
-use crate::mars::ad_request::AdPlacementRequest;
+use crate::http_cache::CachePolicy;
+use crate::mars::ad_request::{AdPlacementRequest, AdRequestFlags, AdRequestRelevance};
 use crate::mars::ad_response::AdResponse;
 use crate::mars::error::{RecordClickError, RecordImpressionError, ReportAdError};
-use crate::mars::{AdsRequestOptionPatch, MARSClient, ReportReason};
+use crate::mars::{MARSClient, ReportReason};
 use crate::telemetry::{self, ClientOperation};
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
 use error::RequestAdsError;
@@ -81,7 +82,7 @@ impl AdsClient {
     pub(crate) fn request_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdImage>, RequestAdsError> {
         self.inner
             .request_image_ads(ad_placement_requests, request_options)
@@ -90,7 +91,7 @@ impl AdsClient {
     pub(crate) fn request_spoc_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdSpoc>>, RequestAdsError> {
         self.inner
             .request_spoc_ads(ad_placement_requests, request_options)
@@ -99,7 +100,7 @@ impl AdsClient {
     pub(crate) fn request_tile_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdTile>, RequestAdsError> {
         self.inner
             .request_tile_ads(ad_placement_requests, request_options)
@@ -108,7 +109,7 @@ impl AdsClient {
     pub(crate) fn request_spoc_or_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdImageOrSpoc>>, RequestAdsError> {
         self.inner
             .request_spoc_or_image_ads(ad_placement_requests, request_options)
@@ -118,7 +119,7 @@ impl AdsClient {
         self.inner.shutdown();
     }
 
-    pub(crate) fn set_request_options(&self, new_options: impl Into<AdsRequestOptionPatch>) {
+    pub(crate) fn set_request_options(&self, new_options: impl Into<AdsRequestOptionOverride>) {
         self.inner.set_request_options(new_options.into());
     }
 
@@ -126,7 +127,7 @@ impl AdsClient {
     fn request_ads(
         &self,
         placements: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<AdResponse, RequestAdsError> {
         self.inner.request_ads(placements, request_options)
     }
@@ -242,7 +243,7 @@ impl AdsClientInner {
     pub(crate) fn request_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        mut request_options: Option<AdsRequestOptionPatch>,
+        mut request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdImage>, RequestAdsError> {
         // Strip relevance. Explicitly set to empty by using Some().
         // Only tiles requests, or generic requests (which may include tiles), can include relevance.
@@ -263,7 +264,7 @@ impl AdsClientInner {
     pub(crate) fn request_spoc_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        mut request_options: Option<AdsRequestOptionPatch>,
+        mut request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdSpoc>>, RequestAdsError> {
         // Strip relevance. Explicitly set to empty by using Some().
         // Only tiles requests, or generic requests (which may include tiles), can include relevance.
@@ -289,7 +290,7 @@ impl AdsClientInner {
     pub(crate) fn request_spoc_or_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        mut request_options: Option<AdsRequestOptionPatch>,
+        mut request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdImageOrSpoc>>, RequestAdsError> {
         // Strip relevance. Explicitly set to empty by using Some().
         // Only tiles requests, or generic requests (which may include tiles), can include relevance.
@@ -310,7 +311,7 @@ impl AdsClientInner {
     pub(crate) fn request_tile_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdTile>, RequestAdsError> {
         let result = self.request_ads(ad_placement_requests, request_options);
         result
@@ -334,14 +335,14 @@ impl AdsClientInner {
         self.client.shutdown_db();
     }
 
-    pub(crate) fn set_request_options(&self, new_options: AdsRequestOptionPatch) {
+    pub(crate) fn set_request_options(&self, new_options: AdsRequestOptionOverride) {
         self.client.set_request_options(new_options);
     }
 
     fn request_ads(
         &self,
         placements: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionPatch>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<AdResponse, RequestAdsError> {
         // Fetch context_id and pass it through.
         // It may later be omitted in `fetch_ads` if a relevance scoring is also passed.
@@ -354,11 +355,48 @@ impl AdsClientInner {
     }
 }
 
+/// Common request options to MARS.
+/// If new fields are added, their defaults should be explicitly considered,
+/// and an explicit implementation should be created if needed.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct AdsRequestOptions {
+    pub flags: AdRequestFlags,
+    pub cache_policy: CachePolicy,
+    pub ohttp: bool,
+    pub blocks: Vec<String>,
+    pub relevance: AdRequestRelevance,
+}
+
+/// Client level reusable set options for requests.
+/// They allow overriding of any fields set in `AdsRequestOptions`.
+#[derive(Clone, Default, Debug)]
+pub struct AdsRequestOptionOverride {
+    pub flags: Option<AdRequestFlags>,
+    pub cache_policy: Option<CachePolicy>,
+    pub ohttp: Option<bool>,
+    pub blocks: Option<Vec<String>>,
+    pub relevance: Option<AdRequestRelevance>,
+}
+
+impl AdsRequestOptions {
+    pub fn apply(&mut self, patch: AdsRequestOptionOverride) -> &mut AdsRequestOptions {
+        *self = AdsRequestOptions {
+            flags: patch.flags.unwrap_or(self.flags.clone()),
+            cache_policy: patch.cache_policy.unwrap_or(self.cache_policy),
+            ohttp: patch.ohttp.unwrap_or(self.ohttp),
+            blocks: patch.blocks.unwrap_or(self.blocks.clone()),
+            relevance: patch.relevance.unwrap_or(self.relevance.clone()),
+        };
+
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
     use crate::{
-        mars::{AdsRequestOptions, Environment},
+        mars::Environment,
         test_utils::{
             get_example_happy_image_response, get_example_happy_spoc_response,
             get_example_happy_uatile_response, make_happy_placement_requests, memory_http_cache,
@@ -509,7 +547,7 @@ mod tests {
 
         let result = client.request_tile_ads(
             make_happy_placement_requests(),
-            Some(AdsRequestOptionPatch {
+            Some(AdsRequestOptionOverride {
                 relevance: HashMap::from([("sports".to_string(), 0.8)]).into(),
                 ..Default::default()
             }),
@@ -666,7 +704,7 @@ mod tests {
 
         // Sets default settings.
         // Expected default settings: `test_block_1`, `test_flag_1`, `sports`:0.7
-        client.set_request_options(AdsRequestOptionPatch {
+        client.set_request_options(AdsRequestOptionOverride {
             flags: Some(HashMap::from_iter([("test_flag_1".to_owned(), true)])),
             blocks: Some(vec!["test_block_1".to_string()]),
             relevance: Some(HashMap::from_iter([("sports".to_owned(), 0.7)])),
@@ -685,7 +723,7 @@ mod tests {
 
         // Test again, but with only patching `blocks`` (non-passed fields should not change)
         // Expected default settings: `test_block_2`, `test_flag_1`, `sports`:0.7
-        client.set_request_options(AdsRequestOptionPatch {
+        client.set_request_options(AdsRequestOptionOverride {
             blocks: Some(vec!["test_block_2".to_string()]),
             ..Default::default()
         });
@@ -709,7 +747,7 @@ mod tests {
         );
         let result = client.request_tile_ads(
             make_happy_placement_requests(),
-            Some(AdsRequestOptionPatch {
+            Some(AdsRequestOptionOverride {
                 blocks: Some(vec!["test_block_3".to_string()]),
                 flags: Some(HashMap::from_iter([("test_flag_3".to_owned(), true)])),
                 relevance: Some(HashMap::from_iter([("sports".to_owned(), 0.6)])),
@@ -731,7 +769,7 @@ mod tests {
         );
         let result = client.request_tile_ads(
             make_happy_placement_requests(),
-            Some(AdsRequestOptionPatch {
+            Some(AdsRequestOptionOverride {
                 blocks: Some(vec!["test_block_4".to_string()]),
                 ..Default::default()
             }),
@@ -746,7 +784,7 @@ mod tests {
         let m = mockito_adder(vec![], HashMap::new(), HashMap::new());
         let result = client.request_tile_ads(
             make_happy_placement_requests(),
-            Some(AdsRequestOptionPatch {
+            Some(AdsRequestOptionOverride {
                 blocks: Some(vec![]),
                 flags: Some(HashMap::new()),
                 relevance: Some(HashMap::new()),
@@ -782,7 +820,7 @@ mod tests {
 
         // In addition, we create a patch that would overwrite the default settings with a new relevance.
         // That way, we are blocking relevance from getting through in both cases.
-        let relevance_patch = Some(AdsRequestOptionPatch {
+        let relevance_patch = Some(AdsRequestOptionOverride {
             relevance: Some(HashMap::from_iter([("sports".to_owned(), 0.8)])),
             ..Default::default()
         });

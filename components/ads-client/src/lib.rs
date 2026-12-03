@@ -119,10 +119,10 @@ impl MozAdsClient {
         options: Option<MozAdsRequestOptions>,
     ) -> AdsClientApiResult<HashMap<String, MozAdsImage>> {
         let requests: Vec<AdPlacementRequest> = moz_ad_requests.iter().map(Into::into).collect();
-        let mars_options = options.map(Into::into);
+        let req_options = options.map(Into::into);
         let response = self
             .inner
-            .request_image_ads(requests, mars_options)
+            .request_image_ads(requests, req_options)
             .map_err(ComponentError::RequestAds)?;
         Ok(response.into_iter().map(|(k, v)| (k, v.into())).collect())
     }
@@ -137,10 +137,10 @@ impl MozAdsClient {
         options: Option<MozAdsRequestOptions>,
     ) -> AdsClientApiResult<HashMap<String, Vec<MozAdsSpoc>>> {
         let requests: Vec<AdPlacementRequest> = moz_ad_requests.iter().map(Into::into).collect();
-        let mars_options = options.map(Into::into);
+        let req_options = options.map(Into::into);
         let response = self
             .inner
-            .request_spoc_ads(requests, mars_options)
+            .request_spoc_ads(requests, req_options)
             .map_err(ComponentError::RequestAds)?;
         Ok(response
             .into_iter()
@@ -159,10 +159,10 @@ impl MozAdsClient {
         options: Option<MozAdsRequestOptions>,
     ) -> AdsClientApiResult<HashMap<String, Vec<MozAdsImageOrSpoc>>> {
         let requests: Vec<AdPlacementRequest> = moz_ad_requests.iter().map(Into::into).collect();
-        let mars_options = options.map(Into::into);
+        let req_options = options.map(Into::into);
         let response = self
             .inner
-            .request_spoc_or_image_ads(requests, mars_options)
+            .request_spoc_or_image_ads(requests, req_options)
             .map_err(ComponentError::RequestAds)?;
         Ok(response
             .into_iter()
@@ -180,10 +180,10 @@ impl MozAdsClient {
         options: Option<MozAdsRequestOptions>,
     ) -> AdsClientApiResult<HashMap<String, MozAdsTile>> {
         let requests: Vec<AdPlacementRequest> = moz_ad_requests.iter().map(Into::into).collect();
-        let mars_options = options.map(Into::into);
+        let req_options = options.map(Into::into);
         let response = self
             .inner
-            .request_tile_ads(requests, mars_options)
+            .request_tile_ads(requests, req_options)
             .map_err(ComponentError::RequestAds)?;
         Ok(response.into_iter().map(|(k, v)| (k, v.into())).collect())
     }

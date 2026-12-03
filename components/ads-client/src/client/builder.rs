@@ -10,8 +10,9 @@ use super::AdsClient;
 #[cfg(feature = "stateful")]
 use crate::ads_store::{AdsStore, AdsStoreError};
 use crate::bytesize::ByteSize;
+use crate::client::{AdsRequestOptionOverride, AdsRequestOptions};
 use crate::http_cache::{HttpCache, HttpCacheError};
-use crate::mars::{AdsRequestOptionPatch, AdsRequestOptions, Environment, MARSClient};
+use crate::mars::{Environment, MARSClient};
 use crate::non_empty_string::NonEmptyString;
 use crate::telemetry;
 use crate::IN_MEMORY_DB_PATH;
@@ -100,8 +101,8 @@ impl AdsClientBuilder {
         self
     }
 
-    pub(crate) fn request_options(&mut self, options: AdsRequestOptionPatch) -> &mut Self {
-        self.request_options.patch(options);
+    pub(crate) fn request_options(&mut self, options: AdsRequestOptionOverride) -> &mut Self {
+        self.request_options.apply(options);
         self
     }
 

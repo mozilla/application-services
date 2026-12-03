@@ -17,7 +17,7 @@ pub(crate) use report_reason::ReportReason;
 use sql_support::open_database;
 
 use self::{
-    ad_request::{AdPlacementRequest, AdRequest, AdRequestFlags, AdRequestRelevance},
+    ad_request::{AdPlacementRequest, AdRequest},
     ad_response::AdResponse,
     error::{
         CallbackRequestError, FetchAdsError, RecordClickError, RecordImpressionError, ReportAdError,
@@ -26,6 +26,7 @@ use self::{
     transport::MARSTransport,
 };
 use crate::{
+    client::{AdsRequestOptionOverride, AdsRequestOptions},
     http_cache::{HttpCache, RequestHash},
     non_empty_string::NonEmptyString,
     CachePolicy,
@@ -55,8 +56,8 @@ impl MARSClient {
         }
     }
 
-    pub fn set_request_options(&self, new_options: AdsRequestOptionPatch) {
-        self.request_options.write().patch(new_options);
+    pub fn set_request_options(&self, new_options: AdsRequestOptionOverride) {
+        self.request_options.write().apply(new_options);
     }
 
     pub(crate) fn clear_cache(&self) -> Result<(), open_database::Error> {
@@ -66,14 +67,14 @@ impl MARSClient {
     pub(crate) fn fetch_ads(
         &self,
         context_id: String,
-        request_options_patch: Option<AdsRequestOptionPatch>,
+        request_options_patch: Option<AdsRequestOptionOverride>,
         placements: Vec<AdPlacementRequest>,
     ) -> Result<(AdResponse, RequestHash), FetchAdsError> {
         // A patch is applied to the stored `AdsRequestOptions` struct (getting the default settings with any request-specific settings applied overtop).
         // Get a temporary lock on settings- long enough to clone.
         let patch_options = request_options_patch.unwrap_or_default();
         let mut request_options = self.request_options.read().clone();
-        request_options.patch(patch_options);
+        request_options.apply(patch_options);
 
         // Remove context id if relevance is passed (both can and should not be sent to MARS in the same request).
         let context_id = if request_options.relevance.is_empty() {
@@ -169,43 +170,6 @@ impl MARSClient {
             request.headers.extend(self.preflight_headers()?);
         }
         self.transport.fire(request, ohttp).map_err(Into::into)
-    }
-}
-
-/// Common request options to MARS.
-/// If new fields are added, their defaults should be explicitly considered,
-/// and an explicit implementation should be created if needed.
-#[derive(Clone, Default, Debug, PartialEq)]
-pub struct AdsRequestOptions {
-    pub flags: AdRequestFlags,
-    pub cache_policy: CachePolicy,
-    pub ohttp: bool,
-    pub blocks: Vec<String>,
-    pub relevance: AdRequestRelevance,
-}
-
-/// Client level reusable set options for requests.
-/// They allow overriding of any fields set in `AdsRequestOptions`.
-#[derive(Clone, Default, Debug)]
-pub struct AdsRequestOptionPatch {
-    pub flags: Option<AdRequestFlags>,
-    pub cache_policy: Option<CachePolicy>,
-    pub ohttp: Option<bool>,
-    pub blocks: Option<Vec<String>>,
-    pub relevance: Option<AdRequestRelevance>,
-}
-
-impl AdsRequestOptions {
-    pub fn patch(&mut self, patch: AdsRequestOptionPatch) -> &mut AdsRequestOptions {
-        *self = AdsRequestOptions {
-            flags: patch.flags.unwrap_or(self.flags.clone()),
-            cache_policy: patch.cache_policy.unwrap_or(self.cache_policy),
-            ohttp: patch.ohttp.unwrap_or(self.ohttp),
-            blocks: patch.blocks.unwrap_or(self.blocks.clone()),
-            relevance: patch.relevance.unwrap_or(self.relevance.clone()),
-        };
-
-        self
     }
 }
 
@@ -386,7 +350,7 @@ mod tests {
 
         // Options can be changed.
         expected.blocks = vec!["test_block_0".to_string()];
-        options.patch(AdsRequestOptionPatch {
+        options.apply(AdsRequestOptionOverride {
             blocks: Some(vec!["test_block_0".to_owned()]),
             ..Default::default()
         });
@@ -394,7 +358,7 @@ mod tests {
 
         // Changing an option doesn't reset others.
         expected.ohttp = true;
-        options.patch(AdsRequestOptionPatch {
+        options.apply(AdsRequestOptionOverride {
             ohttp: Some(true),
             ..Default::default()
         });
