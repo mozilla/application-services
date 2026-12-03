@@ -5427,6 +5427,7 @@ version = "0.2.0"
 dependencies = [
  "async-trait",
  "error-support",
+ "parking_lot",
  "reqwest",
  "tokio",
  "uniffi",

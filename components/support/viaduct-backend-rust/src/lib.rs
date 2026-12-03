@@ -10,8 +10,9 @@
 //! This transitively depends on `hyper-tls`, which we don't want to vendor into moz-central at this time.
 //! Because of that, only use this for crates that aren't members of the moz-central workspace like CLIs and the ios megazord.
 
+use parking_lot::RwLock;
 use std::{
-    sync::{Arc, OnceLock, RwLock},
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
@@ -127,15 +128,12 @@ impl Backend {
     fn set_proxy(&self, proxy_url: Option<&str>) -> viaduct::Result<()> {
         // Build first so an invalid URL leaves the current client untouched.
         let client = build_client(proxy_url)?;
-        *self.client.write().unwrap_or_else(|e| e.into_inner()) = client;
+        *self.client.write() = client;
         Ok(())
     }
 
     fn client(&self) -> reqwest::Client {
-        self.client
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.client.read().clone()
     }
 }
 
