@@ -200,13 +200,17 @@ class RustFeatures(Enum):
         return self.value
 
     def cmdline_args(self):
-        if self == RustFeatures.DEFAULT:
-            return []
-        elif self == RustFeatures.ALL:
-            return ["--all-features"]
-        elif self == RustFeatures.NONE:
-            return ["--no-default-features"]
+        always_enabled = f"--features={','.join(ALWAYS_ENABLED_FEATURES)}"
 
+        if self == RustFeatures.DEFAULT:
+            return [always_enabled]
+        elif self == RustFeatures.ALL:
+            return ["--all-features", always_enabled]
+        elif self == RustFeatures.NONE:
+            return ["--no-default-features", always_enabled]
+
+# Feature flags to always enable, regardless of this enum value
+ALWAYS_ENABLED_FEATURES = ["viaduct/mobile-nss"]
 
 def calc_rust_items(branch_changes=None, default_features_only=False):
     """

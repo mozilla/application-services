@@ -1,6 +1,20 @@
-# v163.0 (In progress)
+# v164.0 (In progress)
 
 [Full Changelog](In progress)
+
+## ✨ What's Changed ✨
+
+### Android
+
+- Upgraded Kotlin from 2.4.21 to 2.5.0.
+
+### Autofill
+
+- Credit cards can store an optional label (a user-chosen nickname), kept as plain text: `cc_label` on `UpdatableCreditCardFields`, `CreditCard` and `CreditCardCandidate` (defaults to none). On update, a `None` label keeps the stored one and `Some("")` clears it. A v7 schema upgrade adds the column; existing rows have no label. The label syncs as a new optional `cc-label` payload field; older clients round-trip it through the mirror's unknown-fields handling. The change is additive and does not break Kotlin or Swift consumers.
+
+# v163.0 (_2026-12-02_)
+
+[Full Changelog](https://github.com/mozilla/application-services/compare/v162.0...v163.0)
 
 ## ⚠️ Breaking Changes ⚠️
 
@@ -8,6 +22,10 @@
 - `check_authorization_status()` now returns the `AuthorizationStatus` enum instead of the
   `AuthorizationInfo` struct.  The main difference is that applications should now handle
   `AuthorizationStatus::Unknown` which indicates the check was inconclusive.
+
+### Logins
+- Kotlin: KeyRegenerationEventReason value names now use UPPER_SNAKE_CASE naming.
+  e.g. KeyRegenerationEventReason.Lost is now KeyRegenerationEventReason.LOST.
 
 ### Sync Manager
 
@@ -25,13 +43,23 @@
 - `import-site-list` now builds `adult_set.bin` from a text file with one base
   domain per line, instead of from the old `FilterAdult.sys.mjs`.
 
+### SQL support
+
+- Components no longer keep SQLite temp storage in memory on 32-bit targets other than Android, so large write statements spill their statement journal to a file instead of exhausting the address space ([bug 2096379](https://bugzilla.mozilla.org/show_bug.cgi?id=2096379)).
 ### Logins
 
 - Added `LoginStore::check_decryptability()`, which counts the stored logins that do not decrypt with the current key without returning or deleting anything, to tell a few unreadable logins apart from a key that no longer fits the store. It fails as soon as the key itself is unavailable, with the key manager's own error (`AuthenticationCanceled`, `MissingKey`, `InvalidKey`, `NSSAuthenticationError`, ...) rather than `UnexpectedLoginsApiError`, instead of asking for the key once per login. ([bug 2095514](https://bugzilla.mozilla.org/show_bug.cgi?id=2095514))
 
+### Remote Settings
+
+- Content signatures are now verified against a payload that includes the collection identifier (`"{bid}/{cid}"`), binding signatures to their collection. ([remote-settings#1650](https://github.com/mozilla/remote-settings/pull/1650))
+- Upgraded `canonical_json` to 0.7.0, which sorts object keys regardless of `serde_json`'s `preserve_order` feature.
+
 # v162.0 (_2026-11-19_)
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v161.0...v162.0)
+
+## ⚠️ Breaking Changes ⚠️
 
 ### Nimbus
 
@@ -41,8 +69,6 @@
 - `nimbus_fml::do_main` no longer takes a vector of CLI arguments and instead
 parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/mozilla/application-services/pull/7784))
 - Support for Focus (iOS and Android) has been removed from `nimbus-cli`. ([#7787](https://github.com/mozilla/application-services/pull/7787))
-
-## ⚠️ Breaking Changes ⚠️
 
 ### Firefox Accounts
 - Removed the deprecated `FxaRustAuthState` struct and the `get_auth_state()` method.
@@ -137,6 +163,7 @@ parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/moz
 ### Remote Settings
 
 - `env.distribution` in JEXL `filter_expression`s is now `"default"` when `RemoteSettingsContext::distribution` is unset, matching the Gecko client. Previously the field was absent from `env`. ([bug 2068685](https://bugzilla.mozilla.org/show_bug.cgi?id=2068685))
+
 ### Merino
 
 - `SuggestClient` now manages search sessions, sending the session ID (`sid`) and sequence number (`seq`) with suggest requests. A session starts automatically with the first request; consumers should call the new `reset_session()`  to end long-lived sessions.
