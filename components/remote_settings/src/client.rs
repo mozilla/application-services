@@ -1012,6 +1012,82 @@ mod test_new_client {
 }
 
 #[cfg(test)]
+mod test_packaged_attachments {
+    use super::*;
+    use std::collections::HashMap;
+
+    type Client = RemoteSettingsClient<ViaductApiClient>;
+
+    /// Checks that each attachment in `packaged_attachments!` matches a record
+    /// in the packaged collection, and that `all` entries list every
+    /// attachment in the collection.
+    #[test]
+    fn test_packaged_attachments_match_dumps() {
+        for (collection, mode, filenames) in Client::PACKAGED_ATTACHMENT_LISTS {
+            assert!(
+                matches!(*mode, "" | "all"),
+                "{collection}: unknown keyword `{mode}` in packaged_attachments!"
+            );
+            let data = Client::get_packaged_data(collection).unwrap_or_else(|| {
+                panic!(
+                    "{collection} is in packaged_attachments!, so must be in packaged_collections!"
+                )
+            });
+            let data: CollectionData = serde_json::from_str(data).unwrap();
+            let attachments: HashMap<&str, &Attachment> = data
+                .data
+                .iter()
+                .filter_map(|r| Some((r.id.as_str(), r.attachment.as_ref()?)))
+                .collect();
+
+            for filename in *filenames {
+                let attachment = attachments.get(filename).unwrap_or_else(|| {
+                    panic!("{collection}: no record {filename} with an attachment")
+                });
+                let (bytes, manifest) = Client::get_packaged_attachment(collection, filename)
+                    .expect("listed attachments are packaged");
+                let manifest: serde_json::Value = serde_json::from_str(manifest).unwrap();
+                assert_eq!(
+                    manifest["hash"], attachment.hash,
+                    "{collection}/{filename}: meta.json hash"
+                );
+                assert_eq!(
+                    manifest["size"], attachment.size,
+                    "{collection}/{filename}: meta.json size"
+                );
+                assert_eq!(
+                    bytes.len() as u64,
+                    attachment.size,
+                    "{collection}/{filename}: size"
+                );
+                assert_eq!(
+                    format!("{:x}", Sha256::digest(bytes)),
+                    attachment.hash,
+                    "{collection}/{filename}: hash"
+                );
+            }
+
+            if *mode == "all" {
+                let missing: Vec<&&str> = attachments
+                    .keys()
+                    .filter(|id| !filenames.contains(id))
+                    .collect();
+                let extra: Vec<&&str> = filenames
+                    .iter()
+                    .filter(|f| !attachments.contains_key(*f))
+                    .collect();
+                assert!(
+                    missing.is_empty() && extra.is_empty(),
+                    "{collection}: the packaged attachments don't match the collection \
+                     (missing: {missing:?}, extra: {extra:?}). \
+                     Run `cargo remote-settings dump-sync` to update them."
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod viaduct_client_tests {
     use super::*;
 
