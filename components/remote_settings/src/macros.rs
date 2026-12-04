@@ -41,6 +41,14 @@ macro_rules! packaged_collections {
     };
 }
 
+/// Each entry is `(bucket, collection) => [filenames]`, optionally with the
+/// `all` keyword before the list: `(bucket, collection) => all [filenames]`.
+///
+/// The keyword is only used by `cargo remote-settings dump-sync`:
+/// - `all`: every attachment in the collection is packaged. dump-sync adds
+///   and removes filenames from the list as records change.
+/// - no keyword: only the listed attachments are packaged. dump-sync keeps
+///   them up to date, and fails if one of them is removed from the server.
 #[macro_export]
 macro_rules! packaged_attachments {
     () => {
@@ -48,7 +56,7 @@ macro_rules! packaged_attachments {
             None
         }
     };
-    ($(($bucket:expr, $collection:expr) => [$($filename:expr),* $(,)?]),* $(,)?) => {
+    ($(($bucket:expr, $collection:expr) => $($mode:ident)? [$($filename:expr),* $(,)?]),* $(,)?) => {
         fn get_packaged_attachment(collection_name: &str, filename: &str) -> Option<(&'static [u8], &'static str)> {
             match (collection_name, filename) {
                 $($(

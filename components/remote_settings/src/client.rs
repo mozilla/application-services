@@ -101,12 +101,15 @@ struct RemoteSettingsClientConfig {
     context: Option<RemoteSettingsContext>,
 }
 
-// To initially download the dump (and attachments, if any), run:
+// To initially download the dump, run:
 //   $ cargo remote-settings dump-get --bucket main --collection-name <collection name>
 //
 // Then add the entry here.
 //
-// For subsequent updates, run the command above again.
+// Collections are updated approximately weekly, see the "Update Remote Settings Dumps"
+// workflow, but can be updated manually with `cargo remote-settings dump-sync`.
+//
+// For attachments, see below.
 impl<C: ApiClient> RemoteSettingsClient<C> {
     // One line per bucket + collection
     packaged_collections! {
@@ -119,18 +122,26 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
         ("main", "translations-wasm"),
     }
 
-    // You have to specify
-    // - bucket + collection_name: ("main", "regions")
-    // - One line per file you want to add (e.g. "world")
+    // A list of which collections to package attachments for, and the attachments to package.
+    // The collection must also be listed in `packaged_collections!` above.
     //
-    // This will automatically also include the NAME.meta.json file
-    // for internal validation against hash and size
+    // dump-sync will respect the `all` label on attachments:
     //
-    // The entries line up with the `Attachment::filename` field,
-    // and check for the folder + name in
-    // `remote_settings/dumps/{bucket}/attachments/{collection}/{filename}
+    // - `("main", "regions") => all [...]` is expected to always package every attachment in the collection, and
+    //   dump-sync will maintain that list.
+    // - `("main", "translations-wasm") => [...]` will package only the listed attachment. dump-sync will only keep
+    //   them up to date. It will not add new attachments. It will fail if an old one is removed from the server but not
+    //   from the list.
+    //
+    // To start packaging attachments for a collection, add an entry with an
+    // empty list (e.g. `=> all []`) or the attachments you want, then run
+    // `cargo remote-settings dump-sync` (or `dump-get`).
+    //
+    // Each entry is a record id. This includes both the attachment and its
+    // `{id}.meta.json` file (used to validate the hash and size) from
+    // `remote_settings/dumps/{bucket}/attachments/{collection}/`.
     packaged_attachments! {
-        ("main", "search-config-icons") => [
+        ("main", "search-config-icons") => all [
             "001500a9-1a6c-3f5a-ba15-a5f5a075d256",
             "06cf7432-efd7-f244-927b-5e423005e1ea",
             "0a57b0cf-34f0-4d09-96e4-dbd6e3355410",
