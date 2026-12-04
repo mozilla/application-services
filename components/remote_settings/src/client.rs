@@ -110,7 +110,6 @@ struct RemoteSettingsClientConfig {
 impl<C: ApiClient> RemoteSettingsClient<C> {
     // One line per bucket + collection
     packaged_collections! {
-        ("main", "regions"),
         ("main", "search-config-icons"),
         ("main", "search-config-v2"),
         ("main", "search-config-v3"),
@@ -131,10 +130,6 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
     // and check for the folder + name in
     // `remote_settings/dumps/{bucket}/attachments/{collection}/{filename}
     packaged_attachments! {
-        ("main", "regions") => [
-            "world",
-            "world-buffered",
-        ],
         ("main", "search-config-icons") => [
             "001500a9-1a6c-3f5a-ba15-a5f5a075d256",
             "06cf7432-efd7-f244-927b-5e423005e1ea",
@@ -1948,7 +1943,7 @@ mod test_reset_storage {
 
     #[test]
     fn test_reset_storage_reverts_to_packaged_data() {
-        let collection_url = "http://rs.example.com/v2/buckets/main/collections/regions";
+        let collection_url = "http://rs.example.com/v2/buckets/main/collections/search-config-v2";
 
         let mut api_client = MockApiClient::new();
         api_client
@@ -1983,7 +1978,7 @@ mod test_reset_storage {
         assert_eq!(records_before[0].id, "custom-synced-record");
 
         let rs_client = RemoteSettingsClient::new_from_parts(
-            "regions".into(),
+            "search-config-v2".into(),
             storage,
             JexlFilter::new(None),
             api_client,
@@ -2000,7 +1995,7 @@ mod test_reset_storage {
         let records = records.unwrap();
         assert!(
             !records.is_empty(),
-            "Packaged regions data should not be empty"
+            "Packaged search-config-v2 data should not be empty"
         );
         assert!(
             !records.iter().any(|r| r.id == "custom-synced-record"),
