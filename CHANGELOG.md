@@ -29,6 +29,12 @@
 
 - Added proxy support to the Rust (`reqwest`) backend used on iOS: `viaduct_init_backend_rust_with_proxy(proxy_url)` initializes the backend with an HTTP/HTTPS proxy, and `viaduct_backend_rust_set_proxy(proxy_url)` changes or removes it at runtime (e.g. when a VPN is toggled).
 
+## 🔧 What's Fixed 🔧
+
+### Nimbus
+
+- `nimbus-cli open` now works correctly on Android. ([#7849](https://github.com/mozilla/application-services/pull/7849))
+
 # v163.0 (_2026-12-02_)
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v162.0...v163.0)
