@@ -8,7 +8,7 @@ macro_rules! packaged_collections {
         fn get_packaged_data(collection_name: &str) -> Option<&'static str> {
             match collection_name {
                 $($collection => Some(include_str!(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
+                    env!("OUT_DIR"),
                     "/dumps/",
                     $bucket,
                     "/",
