@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 use crate::config::BaseUrl;
-use crate::error::{breadcrumb, debug, trace, Error, Result};
+use crate::error::{breadcrumb, debug, trace, warn, Error, Result};
 use crate::jexl_filter::JexlFilter;
 #[cfg(feature = "signatures")]
 use crate::signatures;
@@ -385,27 +385,27 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
         )
     }
 
-    pub fn sync(&self) -> Result<()> {
-        // First attempt
+    /// Sync the collection, then verify its content signature.
+    ///
+    /// Signature verification is fail-safe for now: if it fails, the synced data is kept, a
+    /// warning is logged and the error from `verify_signature` (whatever its kind) is returned as
+    /// `Ok(Some(error))`, so that callers can report it in telemetry. Signatures will be enforced
+    /// with RMST-534.
+    ///
+    /// Errors from `perform_sync_operation` are returned as `Err`.
+    pub fn sync(&self) -> Result<Option<Error>> {
         self.perform_sync_operation()?;
         // Verify that inserted data has valid signature
-        if self.verify_signature().is_err() {
-            debug!(
-                "{0}: signature verification failed. Reset and retry.",
+        let verification_error = self.verify_signature().err();
+        // TODO(RMST-534): Reset to the packaged data and return the error instead.
+        if let Some(e) = &verification_error {
+            warn!(
+                "{0}: signature verification failed, keeping synced data: {e}",
                 self.collection_name
             );
-            // Retry with packaged dataset as base
-            self.reset_storage()?;
-            self.perform_sync_operation()?;
-            // Verify signature again
-            self.verify_signature().inspect_err(|_| {
-                // And reset with packaged data if it fails again.
-                self.reset_storage()
-                    .expect("Failed to reset storage after verification failure");
-            })?;
         }
         trace!("{0}: sync done.", self.collection_name);
-        Ok(())
+        Ok(verification_error)
     }
 
     pub fn run_maintenance(&self) -> Result<()> {
@@ -1500,6 +1500,8 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
         )
     }
 
+    // TODO(RMST-534): Verification errors will be returned as `Err`, and unverified data won't be
+    // kept in storage.
     fn run_client_sync(
         diff_records: &[RemoteSettingsRecord],
         full_records: &[RemoteSettingsRecord],
@@ -1507,22 +1509,26 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
         signatures: &[CollectionSignature],
         epoch_secs: u64,
         bucket: &str,
-    ) -> Result<()> {
-        build_client(
+    ) -> Result<(Option<Error>, Option<Vec<RemoteSettingsRecord>>)> {
+        let rs_client = build_client(
             diff_records,
             full_records,
             certificate,
             signatures,
             epoch_secs,
             bucket,
-        )
-        .sync()
+        );
+        let verification_error = rs_client.sync()?;
+        let mut inner = rs_client.lock_inner()?;
+        let collection_url = inner.api_client.collection_url();
+        let stored_records = inner.storage.get_records(&collection_url)?;
+        Ok((verification_error, stored_records))
     }
 
     #[test]
     fn test_valid_signature() -> Result<()> {
         ensure_initialized();
-        run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1533,15 +1539,15 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .expect("Valid signature");
+        )?;
+        assert!(err.is_none(), "{err:?}");
         Ok(())
     }
 
     #[test]
     fn test_second_signature_is_valid() -> Result<()> {
         ensure_initialized();
-        run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1559,15 +1565,15 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             ],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .expect("Valid signature");
+        )?;
+        assert!(err.is_none(), "{err:?}");
         Ok(())
     }
 
     #[test]
     fn test_first_signature_has_unknown_type() -> Result<()> {
         ensure_initialized();
-        run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1586,8 +1592,8 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             ],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .expect("Valid signature");
+        )?;
+        assert!(err.is_none(), "{err:?}");
         Ok(())
     }
 
@@ -1596,7 +1602,7 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
         // This is what the server sends: the legacy signature first (for older clients),
         // and the signature of the payload that includes the collection second.
         ensure_initialized();
-        run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1614,15 +1620,15 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             ],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .expect("Valid signature");
+        )?;
+        assert!(err.is_none(), "{err:?}");
         Ok(())
     }
 
     #[test]
     fn test_legacy_signature_is_invalid() -> Result<()> {
         ensure_initialized();
-        let err = run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1633,8 +1639,8 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
         assert!(matches!(err, Error::SignatureError(_)));
         Ok(())
     }
@@ -1643,7 +1649,7 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
     fn test_signature_from_another_collection_is_invalid() -> Result<()> {
         ensure_initialized();
         // The signature was computed for `main/pioneer-study-addons`.
-        let err = run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1654,41 +1660,16 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main-preview",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
         assert!(matches!(err, Error::SignatureError(_)));
-        Ok(())
-    }
-
-    #[test]
-    fn test_valid_signature_after_retry() -> Result<()> {
-        ensure_initialized();
-        run_client_sync(
-            &[RemoteSettingsRecord {
-                id: "bad-record".to_string(),
-                last_modified: 9999,
-                deleted: true,
-                attachment: None,
-                fields: serde_json::Map::new(),
-            }],
-            &[],
-            VALID_CERTIFICATE,
-            &[CollectionSignature {
-                signature: VALID_SIGNATURE.to_string(),
-                x5u: "http://mocked".into(),
-                mode: "p384ecdsa".into(),
-            }],
-            VALID_CERT_EPOCH_SECONDS,
-            "main",
-        )
-        .expect("Valid signature");
         Ok(())
     }
 
     #[test]
     fn test_invalid_signature_value() -> Result<()> {
         ensure_initialized();
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1699,10 +1680,11 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(format!("{}", err), "Signature could not be verified: Signature content error: Encoded text cannot have a 6-bit remainder.");
+        assert_eq!(stored_records, Some(vec![]));
 
         Ok(())
     }
@@ -1710,7 +1692,7 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
     #[test]
     fn test_invalid_certificate_value() -> Result<()> {
         ensure_initialized();
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &[],
             &[],
             "some bad PEM content",
@@ -1721,14 +1703,15 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
 
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(
             format!("{}", err),
             "Signature could not be verified: PEM content format error: Missing PEM data"
         );
+        assert_eq!(stored_records, Some(vec![]));
 
         Ok(())
     }
@@ -1738,7 +1721,7 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
         ensure_initialized();
         let december_20_2024 = 1734651582;
 
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1749,14 +1732,15 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             }],
             december_20_2024,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
 
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(
             format!("{}", err),
             "Signature could not be verified: Certificate not yet valid or expired"
         );
+        assert_eq!(stored_records, Some(vec![]));
 
         Ok(())
     }
@@ -1772,7 +1756,7 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             attachment: None,
             fields: serde_json::Map::new(),
         }];
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &records,
             &records,
             VALID_CERTIFICATE,
@@ -1783,11 +1767,12 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
 
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(format!("{}", err), "Signature could not be verified: Content signature mismatch error: NSS error: NSS error: -8182 ");
+        assert_eq!(stored_records, Some(records));
 
         Ok(())
     }
@@ -1795,7 +1780,7 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
     #[test]
     fn test_invalid_signature_invalid_signer_name() -> Result<()> {
         ensure_initialized();
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1806,19 +1791,22 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             }],
             VALID_CERT_EPOCH_SECONDS,
             "security-state",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(
             format!("{}", err),
             "Signature could not be verified: Certificate subject mismatch"
         );
+        assert_eq!(stored_records, Some(vec![]));
 
         Ok(())
     }
 
+    // TODO(RMST-534): Expected to fail until signatures are enforced, then remove `should_panic`.
     #[test]
-    fn test_get_records_sync_if_empty_verifies_signature() -> Result<()> {
+    #[should_panic(expected = "called `Result::unwrap_err()` on an `Ok` value")]
+    fn test_get_records_sync_if_empty_verifies_signature() {
         ensure_initialized();
         let rs_client = build_client(
             &[],
@@ -1839,11 +1827,9 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
         assert_eq!(format!("{}", err), "Signature could not be verified: Signature content error: Encoded text cannot have a 6-bit remainder.");
 
         // Unverified data was not kept in storage.
-        let mut inner = rs_client.lock_inner()?;
+        let mut inner = rs_client.lock_inner().unwrap();
         let collection_url = inner.api_client.collection_url();
-        assert_eq!(inner.storage.get_records(&collection_url)?, None);
-
-        Ok(())
+        assert_eq!(inner.storage.get_records(&collection_url).unwrap(), None);
     }
 
     #[test]
