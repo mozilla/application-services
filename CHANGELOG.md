@@ -59,6 +59,10 @@
 
 ## ✨ What's Changed ✨
 
+### Ads-Client
+
+- Client-stored fallback default settings for request options (ohttp, blocks, etc) can now be stored on initialization in `MozAdsRequestConfigOptions` or set with `set_request_options`.
+
 ### Filter Adult
 
 - `import-site-list` now builds `adult_set.bin` from a text file with one base
