@@ -44,7 +44,8 @@
 ### Firefox Accounts
 - `check_authorization_status()` now returns the `AuthorizationStatus` enum instead of the
   `AuthorizationInfo` struct.  The main difference is that applications should now handle
-  `AuthorizationStatus::Unknown` which indicates the check was inconclusive.
+  `AuthorizationStatus::Unknown` which indicates the check was inconclusive and
+  `AuthorizationStatus::Deleted` which indicates the account was deleted.
 
 ### Logins
 - Kotlin: KeyRegenerationEventReason value names now use UPPER_SNAKE_CASE naming.
