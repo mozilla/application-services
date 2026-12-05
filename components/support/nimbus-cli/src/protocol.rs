@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 mod android;
+mod devicectl;
 mod ios;
 
 use serde_json::Value;
@@ -69,7 +70,5 @@ impl<'a> LaunchProtocol<'a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LaunchableApp {
     Android(AndroidApp),
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Ios(IosApp),
 }
