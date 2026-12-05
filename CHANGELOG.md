@@ -10,6 +10,8 @@
 - The `start-server` subcommand has been removed from nimbus-cli. ([#7826](https://github.com/mozilla/application-services/pull/7826))
 - Deeplink support has been removed from nimbus-cli. ([#7828](https://github.com/mozilla/application-services/pull/7828))
 - The `--passthrough` flag has been removed from nimbus-cli. ([#7847](https://github.com/mozilla/application-services/pull/7847))
+- nimbus-cli no longer supports Firefox for iOS versions prior to 106. ([#TODO](https://github.com/mozilla/application-services/pull/TODO))
+- nimbus-cli no longer supports Fenix versions prior to 126. ([#TODO](https://github.com/mozilla/application-services/pull/TODO))
 
 ## ✨ What's New ✨
 
