@@ -12,6 +12,7 @@ pub use context_id;
 pub use crashtest;
 pub use db_crypto;
 pub use error_support;
+pub use formdrafts;
 pub use fxa_client;
 pub use init_rust_components;
 pub use logins;

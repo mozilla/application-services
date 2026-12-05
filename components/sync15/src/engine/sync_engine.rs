@@ -42,6 +42,7 @@ pub enum SyncEngineId {
     Addresses,
     CreditCards,
     History,
+    FormDrafts,
 }
 
 impl SyncEngineId {
@@ -56,6 +57,7 @@ impl SyncEngineId {
             Self::Addresses,
             Self::CreditCards,
             Self::History,
+            Self::FormDrafts,
         ]
         .into_iter()
     }
@@ -69,6 +71,7 @@ impl SyncEngineId {
             Self::Tabs => "tabs",
             Self::Addresses => "addresses",
             Self::CreditCards => "creditcards",
+            Self::FormDrafts => "formdrafts",
         }
     }
 }
@@ -90,6 +93,7 @@ impl TryFrom<&str> for SyncEngineId {
             "tabs" => Ok(Self::Tabs),
             "addresses" => Ok(Self::Addresses),
             "creditcards" => Ok(Self::CreditCards),
+            "formdrafts" => Ok(Self::FormDrafts),
             _ => Err(value.into()),
         }
     }
