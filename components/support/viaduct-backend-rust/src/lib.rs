@@ -41,30 +41,43 @@ pub fn viaduct_init_backend_rust() {
     register_backend(backend);
 }
 
+/// Proxy settings for the Rust backend.
+#[derive(Clone, uniffi::Record)]
+pub struct ProxyConfig {
+    /// URL of the proxy server, for example `https://proxy.example.com:443`.
+    ///
+    /// `http://` and `https://` proxy schemes are supported. Credentials can be passed in the URL
+    /// (`http://user:password@proxy.example.com:8080`) and will be sent using basic auth.
+    pub url: String,
+    /// Value of the `Proxy-Authorization` header to send to the proxy, for example
+    /// `Bearer <token>`. Overrides any credentials in `url`.
+    ///
+    /// For HTTPS requests this is sent on the `CONNECT` request that opens the tunnel, so it
+    /// is only visible to the proxy, never to the destination server.
+    #[uniffi(default = None)]
+    pub authorization: Option<String>,
+}
+
 /// Set the viaduct backend to the `reqwest`-based one, routing all requests through a proxy.
 ///
 /// We will use this instead of `viaduct_init_backend_rust` when the proxy is already enabled at startup,
 /// so that no request is ever sent without it. The proxy can later be changed or removed with
 /// `viaduct_backend_rust_set_proxy`.
 ///
-/// See `viaduct_backend_rust_set_proxy` for the supported `proxy_url` formats.
-///
-/// Returns an error if `proxy_url` can't be parsed.
+/// Returns an error if `proxy` is invalid (see `viaduct_backend_rust_set_proxy`).
 #[uniffi::export]
-pub fn viaduct_init_backend_rust_with_proxy(proxy_url: String) -> viaduct::Result<()> {
+pub fn viaduct_init_backend_rust_with_proxy(proxy: ProxyConfig) -> viaduct::Result<()> {
     info!("initializing Rust backend with proxy");
-    let backend = Backend::new(Some(&proxy_url))?;
+    let backend = Backend::new(Some(&proxy))?;
     register_backend(backend);
     Ok(())
 }
 
 /// Change the proxy used by the Rust backend, e.g. when the user toggles a VPN/proxy on or off.
 ///
-/// Pass `Some(url)` to send all new requests through that proxy, or `None` to connect directly.
+/// Pass `Some(proxy)` to send all new requests through that proxy, or `None` to connect directly.
+/// Call this again with a new `authorization` value to rotate the proxy credentials.
 ///
-/// `proxy_url` is the URL of the proxy server, for example `http://proxy.example.com:8080`.
-/// `http://` and `https://` proxy schemes are supported. Credentials can be passed in the URL
-/// (`http://user:password@proxy.example.com:8080`) and will be sent using basic auth.
 /// When a proxy is set, system proxy settings and the `HTTP_PROXY`/`HTTPS_PROXY`
 /// environment variables are ignored.
 ///
@@ -75,21 +88,18 @@ pub fn viaduct_init_backend_rust_with_proxy(proxy_url: String) -> viaduct::Resul
 /// Requests already in flight are *not* moved: they finish, including any redirects, with the
 /// setting they started with. So a request started just before a VPN is turned on can still
 /// complete over a direct connection. Pooled connections are dropped, so every new request opens
-/// a fresh connection with the new setting. This is covered by
-/// `tests::test_in_flight_request_keeps_old_proxy`.
+/// a fresh connection with the new setting.
 ///
-/// Returns an error if the backend wasn't initialized with `viaduct_init_backend_rust*`, or if
-/// `proxy_url` can't be parsed. On error the previous proxy setting stays in place.
+/// Returns an error if the backend wasn't initialized with `viaduct_init_backend_rust*`, if the
+/// proxy URL can't be parsed, or if `authorization` isn't a valid header value. On error the
+/// previous proxy setting stays in place.
 #[uniffi::export]
-pub fn viaduct_backend_rust_set_proxy(proxy_url: Option<String>) -> viaduct::Result<()> {
+pub fn viaduct_backend_rust_set_proxy(proxy: Option<ProxyConfig>) -> viaduct::Result<()> {
     let backend = BACKEND
         .get()
         .ok_or(viaduct::ViaductError::BackendNotInitialized)?;
-    info!(
-        "updating Rust backend proxy (enabled: {})",
-        proxy_url.is_some()
-    );
-    backend.set_proxy(proxy_url.as_deref())
+    info!("updating Rust backend proxy (enabled: {})", proxy.is_some());
+    backend.set_proxy(proxy.as_ref())
 }
 
 fn register_backend(backend: Backend) {
@@ -99,21 +109,30 @@ fn register_backend(backend: Backend) {
     viaduct::init_backend(backend);
 }
 
-fn build_client(proxy_url: Option<&str>) -> viaduct::Result<reqwest::Client> {
+fn build_client(proxy: Option<&ProxyConfig>) -> viaduct::Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
         // redirects are handled internally
         .redirect(Policy::none());
-    if let Some(proxy_url) = proxy_url {
-        let proxy = reqwest::Proxy::all(proxy_url).map_err(|e| {
+    if let Some(config) = proxy {
+        let mut proxy = reqwest::Proxy::all(&config.url).map_err(|e| {
             viaduct::ViaductError::new_backend_error(format!("invalid proxy URL: {e}"))
         })?;
+        if let Some(authorization) = &config.authorization {
+            // Don't include the value in the error.
+            let mut value =
+                reqwest::header::HeaderValue::from_str(authorization).map_err(|_| {
+                    viaduct::ViaductError::new_backend_error("invalid proxy authorization value")
+                })?;
+            value.set_sensitive(true);
+            proxy = proxy.custom_http_auth(value);
+        }
         builder = builder.proxy(proxy);
     }
     builder.build().map_backend_error()
 }
 
 impl Backend {
-    fn new(proxy_url: Option<&str>) -> viaduct::Result<Self> {
+    fn new(proxy: Option<&ProxyConfig>) -> viaduct::Result<Self> {
         Ok(Self {
             // Create a multi-threaded runtime, with 1 worker thread.
             runtime: tokio::runtime::Builder::new_multi_thread()
@@ -121,13 +140,13 @@ impl Backend {
                 .enable_all()
                 .build()
                 .map_backend_error()?,
-            client: RwLock::new(build_client(proxy_url)?),
+            client: RwLock::new(build_client(proxy)?),
         })
     }
 
-    fn set_proxy(&self, proxy_url: Option<&str>) -> viaduct::Result<()> {
-        // Build first so an invalid URL leaves the current client untouched.
-        let client = build_client(proxy_url)?;
+    fn set_proxy(&self, proxy: Option<&ProxyConfig>) -> viaduct::Result<()> {
+        // Build first so an invalid config leaves the current client untouched.
+        let client = build_client(proxy)?;
         *self.client.write() = client;
         Ok(())
     }
@@ -307,31 +326,38 @@ mod tests {
 
     /// Start an HTTP proxy on localhost that accepts a single connection and replies `200 OK`.
     ///
-    /// Returns the proxy URL and a handle that yields the request line the proxy received.
-    fn start_fake_proxy() -> (String, thread::JoinHandle<String>) {
+    /// Returns the proxy URL and a handle that yields the request line and headers the proxy
+    /// received.
+    fn start_fake_proxy() -> (String, thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let mut request_line = String::new();
-            reader.read_line(&mut request_line).unwrap();
-            // Drain the remaining headers
+            let mut head = vec![];
             loop {
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
                 if line == "\r\n" || line.is_empty() {
                     break;
                 }
+                head.push(line.trim_end().to_string());
             }
             write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             )
             .unwrap();
-            request_line.trim_end().to_string()
+            head
         });
         (format!("http://{addr}"), handle)
+    }
+
+    fn proxy(url: &str, authorization: Option<&str>) -> ProxyConfig {
+        ProxyConfig {
+            url: url.to_string(),
+            authorization: authorization.map(str::to_string),
+        }
     }
 
     fn send(backend: &Backend, url: &str) -> viaduct::Result<viaduct::Response> {
@@ -352,27 +378,48 @@ mod tests {
         assert!(send(&backend, "http://example.invalid/").is_err());
 
         // Turn the proxy on: the next request goes through it.
-        let (proxy_url, proxy) = start_fake_proxy();
-        backend.set_proxy(Some(&proxy_url)).unwrap();
+        let (proxy_url, fake_proxy) = start_fake_proxy();
+        backend.set_proxy(Some(&proxy(&proxy_url, None))).unwrap();
         send(&backend, "http://example.invalid/on").unwrap();
         assert_eq!(
-            proxy.join().unwrap(),
+            fake_proxy.join().unwrap()[0],
             "GET http://example.invalid/on HTTP/1.1"
         );
 
-        // An invalid URL is rejected and the previous proxy stays in place.
-        let (proxy_url, proxy) = start_fake_proxy();
-        backend.set_proxy(Some(&proxy_url)).unwrap();
-        assert!(backend.set_proxy(Some("http://[::1")).is_err());
+        // An invalid config is rejected and the previous proxy stays in place.
+        let (proxy_url, fake_proxy) = start_fake_proxy();
+        backend.set_proxy(Some(&proxy(&proxy_url, None))).unwrap();
+        assert!(backend
+            .set_proxy(Some(&proxy("http://[::1", None)))
+            .is_err());
+        assert!(backend
+            .set_proxy(Some(&proxy(&proxy_url, Some("Bearer bad\nvalue"))))
+            .is_err());
         send(&backend, "http://example.invalid/still-on").unwrap();
         assert_eq!(
-            proxy.join().unwrap(),
+            fake_proxy.join().unwrap()[0],
             "GET http://example.invalid/still-on HTTP/1.1"
         );
 
         // Turn the proxy off: back to direct connections.
         backend.set_proxy(None).unwrap();
         assert!(send(&backend, "http://example.invalid/off").is_err());
+    }
+
+    #[test]
+    fn test_proxy_authorization_sent_on_connect() {
+        let (proxy_url, fake_proxy) = start_fake_proxy();
+        let backend = Backend::new(Some(&proxy(&proxy_url, Some("Bearer secret-token")))).unwrap();
+        // The fake proxy can't actually tunnel, so the TLS handshake fails after `CONNECT`.
+        // We only care about what the proxy received.
+        let _ = send(&backend, "https://example.invalid/");
+        let head = fake_proxy.join().unwrap();
+        assert_eq!(head[0], "CONNECT example.invalid:443 HTTP/1.1");
+        assert!(
+            head.iter()
+                .any(|h| h.eq_ignore_ascii_case("proxy-authorization: Bearer secret-token")),
+            "{head:?}"
+        );
     }
 }
 

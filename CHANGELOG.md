@@ -27,7 +27,7 @@
 
 ### Viaduct
 
-- Added proxy support to the Rust (`reqwest`) backend used on iOS: `viaduct_init_backend_rust_with_proxy(proxy_url)` initializes the backend with an HTTP/HTTPS proxy, and `viaduct_backend_rust_set_proxy(proxy_url)` changes or removes it at runtime (e.g. when a VPN is toggled).
+- Added proxy support to the Rust (`reqwest`) backend used on iOS: `viaduct_init_backend_rust_with_proxy(proxy)` initializes the backend with an HTTP/HTTPS proxy, and `viaduct_backend_rust_set_proxy(proxy)` changes or removes it at runtime (e.g. when a VPN is toggled). `ProxyConfig` takes the proxy `url` and an optional `authorization` value, sent as the `Proxy-Authorization` header (e.g. a rotating bearer token).
 
 ## 🔧 What's Fixed 🔧
 
