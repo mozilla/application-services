@@ -399,12 +399,20 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
 
     /// Sync the collection, then verify its content signature.
     ///
-    /// Signature verification is fail-safe for now: if it fails, the synced data is kept, a
-    /// warning is logged and the error from `verify_signature` (whatever its kind) is returned in
-    /// `SyncOutcome::verification_error`, so that callers can report it in telemetry. Signatures
-    /// will be enforced with RMST-534.
+    /// Signature verification is fail-safe for now (signatures will be enforced with RMST-534):
     ///
-    /// Errors from `perform_sync_operation` are returned as `Err`.
+    /// - `Err(e)`: fetching or storing the changeset failed.
+    /// - `Ok` with `verification_error: None`: the changeset was stored and the signature is valid
+    ///   (or verification was skipped because the `signatures` feature is disabled).
+    /// - `Ok` with `verification_error: Some(e)`: the changeset was stored but verification
+    ///   failed. This includes any error during verification, such as failing to fetch the
+    ///   certificate chain, not just an invalid signature. The synced data is kept and a warning
+    ///   is logged, but this doesn't fail the sync.
+    ///
+    /// The verification error is meant to be handled by `RemoteSettingsService::sync()`, which
+    /// reports it in uptake telemetry. Clients should be synced through the service, but some
+    /// consumers still sync them directly through the public `RemoteSettingsClient::sync()`, which
+    /// drops the error (RMST-637).
     pub fn sync(&self) -> Result<SyncOutcome> {
         self.perform_sync_operation()?;
         // Verify that inserted data has valid signature
