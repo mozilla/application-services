@@ -130,45 +130,31 @@ jobs:
           java-version: "25"
           distribution: "temurin"
 
-      - name: Manual Android SDK Setup
+      - name: Install Android SDK
         env:
           ANDROID_HOME: ${{ runner.temp }}/android-sdk
+          # Keep these in sync with settings.gradle and taskcluster/docker/linux/Dockerfile.
+          ANDROID_TOOLS_VERSION: "17093898"
+          ANDROID_PLATFORM_VERSION: "37.2"
+          ANDROID_BUILD_TOOLS: "37.0.0"
+          ANDROID_NDK_VERSION: "30.0.16248370"
         run: |
-          mkdir -p $ANDROID_HOME
-
-          # Download command-line tools
-          wget https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip
-          unzip commandlinetools-linux-9477386_latest.zip -d $ANDROID_HOME/cmdline-tools
-          mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
-
-          # Add environment variables
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
-
-          # Accept licenses
-          set +e
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=${ANDROID_HOME} --licenses || true
-          set -e
-
-          # Install SDK platforms and build tools
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platforms;android-35" "build-tools;35.0.0"
-
-          # Verify installation
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=${ANDROID_HOME} --list | grep "build-tools;35.0.0"
-
-      - name: Install Command-line tools
-        run: |
-          sdkmanager --install "cmdline-tools;latest"
+          curl -sfSL --retry 5 --retry-delay 10 -o sdk.zip https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_TOOLS_VERSION}_latest.zip
+          unzip -q sdk.zip
+          mkdir -p $ANDROID_HOME/cmdline-tools
+          mv cmdline-tools $ANDROID_HOME/cmdline-tools/latest
+          rm sdk.zip
+          # The CLI accepts the licenses of the packages it installs, so install everything the build needs.
+          $ANDROID_HOME/cmdline-tools/latest/bin/android --no-metrics sdk install \
+            "platforms;android-${ANDROID_PLATFORM_VERSION}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}"
+          # The CLI exits successfully when a package is not found.
+          ls -d $ANDROID_HOME/platforms/android-${ANDROID_PLATFORM_VERSION} $ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS} \
+            $ANDROID_HOME/ndk/${ANDROID_NDK_VERSION} > /dev/null
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
-
-      - name: Install Android NDK
-        run: |
-          sdkmanager --install "ndk;27.0.12077973"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> $GITHUB_ENV
-          echo "$ANDROID_NDK_HOME" >> $GITHUB_PATH
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}" >> $GITHUB_ENV
 
       - name: Install Rust
         run: |
