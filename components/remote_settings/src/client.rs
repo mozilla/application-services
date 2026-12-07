@@ -420,7 +420,7 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
         // TODO(RMST-534): Reset to the packaged data and return the error instead.
         if let Some(e) = &verification_error {
             warn!(
-                "{0}: signature verification failed, keeping synced data: {e}",
+                "{0}: signature verification failed: {e}. Keeping synced data anyway.",
                 self.collection_name
             );
         }
