@@ -200,7 +200,8 @@ impl RemoteSettingsClient {
     #[handle_error(Error)]
     pub fn sync(&self) -> ApiResult<()> {
         // TODO(RMST-534): Signature verification errors don't fail the sync, they are only logged.
-        self.internal.sync()?;
+        // TODO(RMST-637): Report verification errors from direct syncs.
+        let _ = self.internal.sync()?;
         Ok(())
     }
 

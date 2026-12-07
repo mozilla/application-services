@@ -65,6 +65,17 @@ struct CollectionData {
     timestamp: u64,
 }
 
+/// Outcome of a successful [RemoteSettingsClient::sync].
+///
+/// This is `#[must_use]` so that callers that ignore the verification error do so explicitly.
+// TODO(RMST-534): Remove `verification_error` once verification errors are returned as `Err`.
+#[must_use]
+#[derive(Debug)]
+pub struct SyncOutcome {
+    /// Set when the content signature verification failed. The synced data was kept anyway.
+    pub verification_error: Option<Error>,
+}
+
 /// Internal Remote settings client API
 ///
 /// This stores an ApiClient implementation.  In the real-world, this is always ViaductApiClient,
@@ -343,7 +354,8 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
                 // `sync()` takes the lock, release it first.
                 drop(inner);
                 // Sync and verify content signatures.
-                self.sync()?;
+                // TODO(RMST-637): Report verification errors from direct syncs.
+                let _ = self.sync()?;
                 // Return what was just stored.
                 let mut inner = self.lock_inner()?;
                 Ok(inner
@@ -388,12 +400,12 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
     /// Sync the collection, then verify its content signature.
     ///
     /// Signature verification is fail-safe for now: if it fails, the synced data is kept, a
-    /// warning is logged and the error from `verify_signature` (whatever its kind) is returned as
-    /// `Ok(Some(error))`, so that callers can report it in telemetry. Signatures will be enforced
-    /// with RMST-534.
+    /// warning is logged and the error from `verify_signature` (whatever its kind) is returned in
+    /// `SyncOutcome::verification_error`, so that callers can report it in telemetry. Signatures
+    /// will be enforced with RMST-534.
     ///
     /// Errors from `perform_sync_operation` are returned as `Err`.
-    pub fn sync(&self) -> Result<Option<Error>> {
+    pub fn sync(&self) -> Result<SyncOutcome> {
         self.perform_sync_operation()?;
         // Verify that inserted data has valid signature
         let verification_error = self.verify_signature().err();
@@ -405,7 +417,7 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
             );
         }
         trace!("{0}: sync done.", self.collection_name);
-        Ok(verification_error)
+        Ok(SyncOutcome { verification_error })
     }
 
     pub fn run_maintenance(&self) -> Result<()> {
@@ -1518,7 +1530,7 @@ fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
             epoch_secs,
             bucket,
         );
-        let verification_error = rs_client.sync()?;
+        let verification_error = rs_client.sync()?.verification_error;
         let mut inner = rs_client.lock_inner()?;
         let collection_url = inner.api_client.collection_url();
         let stored_records = inner.storage.get_records(&collection_url)?;
