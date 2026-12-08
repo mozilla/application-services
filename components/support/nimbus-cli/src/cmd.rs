@@ -160,6 +160,8 @@ impl LaunchableApp {
                 cmd
             }
             Self::Ios { .. } => {
+                // Disable the panic in tests so that we can validate commandline arguments.
+                #[cfg(not(test))]
                 if std::env::consts::OS != "macos" {
                     panic!("Cannot run commands for iOS on anything except macOS");
                 }
@@ -628,20 +630,21 @@ impl LaunchableApp {
                     args.extend(["--ez", "reset-db", "true"].map(Into::into));
                 }
 
-                if let Some(s) = experiments {
-                    let json = s.to_string().replace('\'', "&apos;");
-                    args.extend(["--es".into(), "experiments".into(), json.into()]);
-                }
-
                 if log_state {
                     args.extend(["--ez", "log-state", "true"].map(Into::into));
                 }
 
+                if let Some(s) = experiments {
+                    let escaped_json = format!("'{}'", s.to_string().replace('\'', "&apos;"));
+                    args.extend(["--es", "experiments"].map(Into::into));
+                    args.push(escaped_json.into());
+                }
+
                 if let Some(expr) = jexl_expression {
-                    let escaped = expr.replace('\'', "&apos;");
+                    let escaped = format!("'{}'", expr.replace('\'', "&apos;"));
                     args.extend(["--es", "eval-jexl"].map(Into::into));
                     args.push(escaped.into());
-                };
+                }
             } else {
                 args.extend(["am", "start"].map(Into::into));
                 args.push("-n".into());
@@ -704,15 +707,15 @@ impl LaunchableApp {
                 args.push("--reset-db".to_string());
             }
 
+            if log_state {
+                args.push("--log-state".to_string());
+            }
+
             if let Some(s) = experiments {
                 args.extend([
                     "--experiments".to_string(),
                     s.to_string().replace('\'', "&apos;"),
                 ]);
-            }
-
-            if log_state {
-                args.push("--log-state".to_string());
             }
 
             if let Some(expr) = jexl_expression {
@@ -789,5 +792,492 @@ impl NimbusApp {
             bail!("At least one error detected");
         }
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use std::process::Command;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::LaunchableApp;
+
+    #[cfg(target_os = "windows")]
+    const ADB: &str = "adb.exe";
+
+    #[cfg(not(target_os = "windows"))]
+    const ADB: &str = "adb";
+
+    const PACKAGE_NAME: &str = "package.name";
+    const DEVICE_ID: &str = "DEVICE_ID";
+
+    fn empty_experiments() -> serde_json::Value {
+        json!({ "data": [] })
+    }
+
+    fn experiments() -> serde_json::Value {
+        json!({
+            "data": [
+                {
+                    "slug": "foo's experiment",
+                },
+            ],
+        })
+    }
+
+    fn assert_command_args<'a>(
+        cmd: &Command,
+        expected_program: &str,
+        expected_args: impl Iterator<Item = &'a str>,
+    ) -> Result<()> {
+        assert_eq!(cmd.get_program().to_str().unwrap(), expected_program,);
+
+        assert_eq!(
+            cmd.get_args()
+                .map(|s| s.to_str().unwrap())
+                .collect::<Vec<&str>>(),
+            expected_args.collect::<Vec<&str>>()
+        );
+
+        Ok(())
+    }
+
+    fn assert_android_command(protocol: StartAppProtocol, expected_args: &[&str]) -> Result<()> {
+        let app = LaunchableApp::Android {
+            package_name: PACKAGE_NAME.into(),
+            device_id: None,
+        };
+        let cmd = app.android_start(protocol.clone())?;
+        assert_command_args(
+            &cmd,
+            ADB,
+            std::iter::chain(["shell", "--"], expected_args.iter().copied()),
+        )?;
+
+        let app_with_serial = LaunchableApp::Android {
+            package_name: PACKAGE_NAME.into(),
+            device_id: Some(DEVICE_ID.into()),
+        };
+        let cmd_with_serial = app_with_serial.android_start(protocol)?;
+        assert_command_args(
+            &cmd_with_serial,
+            ADB,
+            std::iter::chain(
+                ["-s", DEVICE_ID, "shell", "--"],
+                expected_args.iter().copied(),
+            ),
+        )?;
+
+        Ok(())
+    }
+
+    fn assert_ios_command(protocol: StartAppProtocol, expected_args: &[&str]) -> Result<()> {
+        let app = LaunchableApp::Ios {
+            app_id: PACKAGE_NAME.into(),
+            device_id: DEVICE_ID.into(),
+        };
+
+        let cmd = app.ios_start(protocol)?;
+        assert_command_args(&cmd, "xcrun", expected_args.iter().copied())?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_android_commands() -> Result<()> {
+        assert_android_command(
+            StartAppProtocol::default(),
+            &[
+                "am",
+                "start",
+                "-n",
+                "package.name/.App",
+                "-a",
+                "android.intent.action.MAIN",
+                "-c",
+                "android.intent.category.LAUNCHER",
+            ],
+        )?;
+
+        assert_android_command(
+            StartAppProtocol {
+                reset_db: true,
+                ..Default::default()
+            },
+            &[
+                "am",
+                "broadcast",
+                "-p",
+                "package.name",
+                "-a",
+                "org.mozilla.fenix.NIMBUS_TOOLING",
+                "-f",
+                "0x20",
+                "--esn",
+                "nimbus-cli",
+                "--ei",
+                "version",
+                "1",
+                "--ez",
+                "reset-db",
+                "true",
+            ],
+        )?;
+
+        assert_android_command(
+            StartAppProtocol {
+                log_state: true,
+                ..Default::default()
+            },
+            &[
+                "am",
+                "broadcast",
+                "-p",
+                "package.name",
+                "-a",
+                "org.mozilla.fenix.NIMBUS_TOOLING",
+                "-f",
+                "0x20",
+                "--esn",
+                "nimbus-cli",
+                "--ei",
+                "version",
+                "1",
+                "--ez",
+                "log-state",
+                "true",
+            ],
+        )?;
+
+        assert_android_command(
+            StartAppProtocol {
+                jexl_expression: Some("true"),
+                ..Default::default()
+            },
+            &[
+                "am",
+                "broadcast",
+                "-p",
+                "package.name",
+                "-a",
+                "org.mozilla.fenix.NIMBUS_TOOLING",
+                "-f",
+                "0x20",
+                "--esn",
+                "nimbus-cli",
+                "--ei",
+                "version",
+                "1",
+                "--es",
+                "eval-jexl",
+                "'true'",
+            ],
+        )?;
+
+        assert_android_command(
+            StartAppProtocol {
+                jexl_expression: Some("'true'"),
+                ..Default::default()
+            },
+            &[
+                "am",
+                "broadcast",
+                "-p",
+                "package.name",
+                "-a",
+                "org.mozilla.fenix.NIMBUS_TOOLING",
+                "-f",
+                "0x20",
+                "--esn",
+                "nimbus-cli",
+                "--ei",
+                "version",
+                "1",
+                "--es",
+                "eval-jexl",
+                "'&apos;true&apos;'",
+            ],
+        )?;
+
+        assert_android_command(
+            StartAppProtocol {
+                experiments: Some(&empty_experiments()),
+                ..Default::default()
+            },
+            &[
+                "am",
+                "broadcast",
+                "-p",
+                "package.name",
+                "-a",
+                "org.mozilla.fenix.NIMBUS_TOOLING",
+                "-f",
+                "0x20",
+                "--esn",
+                "nimbus-cli",
+                "--ei",
+                "version",
+                "1",
+                "--es",
+                "experiments",
+                r#"'{"data":[]}'"#,
+            ],
+        )?;
+
+        assert_android_command(
+            StartAppProtocol {
+                experiments: Some(&experiments()),
+                ..Default::default()
+            },
+            &[
+                "am",
+                "broadcast",
+                "-p",
+                "package.name",
+                "-a",
+                "org.mozilla.fenix.NIMBUS_TOOLING",
+                "-f",
+                "0x20",
+                "--esn",
+                "nimbus-cli",
+                "--ei",
+                "version",
+                "1",
+                "--es",
+                "experiments",
+                r#"'{"data":[{"slug":"foo&apos;s experiment"}]}'"#,
+            ],
+        )?;
+
+        assert_android_command(
+            StartAppProtocol {
+                reset_db: true,
+                log_state: true,
+                ..Default::default()
+            },
+            &[
+                "am",
+                "broadcast",
+                "-p",
+                "package.name",
+                "-a",
+                "org.mozilla.fenix.NIMBUS_TOOLING",
+                "-f",
+                "0x20",
+                "--esn",
+                "nimbus-cli",
+                "--ei",
+                "version",
+                "1",
+                "--ez",
+                "reset-db",
+                "true",
+                "--ez",
+                "log-state",
+                "true",
+            ],
+        )?;
+
+        assert_android_command(
+            StartAppProtocol {
+                reset_db: true,
+                log_state: true,
+                experiments: Some(&empty_experiments()),
+                ..Default::default()
+            },
+            &[
+                "am",
+                "broadcast",
+                "-p",
+                "package.name",
+                "-a",
+                "org.mozilla.fenix.NIMBUS_TOOLING",
+                "-f",
+                "0x20",
+                "--esn",
+                "nimbus-cli",
+                "--ei",
+                "version",
+                "1",
+                "--ez",
+                "reset-db",
+                "true",
+                "--ez",
+                "log-state",
+                "true",
+                "--es",
+                "experiments",
+                r#"'{"data":[]}'"#,
+            ],
+        )?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_ios_commands() -> Result<()> {
+        assert_ios_command(
+            StartAppProtocol::default(),
+            &["simctl", "launch", DEVICE_ID, PACKAGE_NAME],
+        )?;
+
+        assert_ios_command(
+            StartAppProtocol {
+                reset_db: true,
+                ..Default::default()
+            },
+            &[
+                "simctl",
+                "launch",
+                DEVICE_ID,
+                PACKAGE_NAME,
+                "--",
+                "--nimbus-cli",
+                "--version",
+                "1",
+                "--reset-db",
+            ],
+        )?;
+
+        assert_ios_command(
+            StartAppProtocol {
+                log_state: true,
+                ..Default::default()
+            },
+            &[
+                "simctl",
+                "launch",
+                DEVICE_ID,
+                PACKAGE_NAME,
+                "--",
+                "--nimbus-cli",
+                "--version",
+                "1",
+                "--log-state",
+            ],
+        )?;
+
+        assert_ios_command(
+            StartAppProtocol {
+                jexl_expression: Some("true"),
+                ..Default::default()
+            },
+            &[
+                "simctl",
+                "launch",
+                DEVICE_ID,
+                PACKAGE_NAME,
+                "--",
+                "--nimbus-cli",
+                "--version",
+                "1",
+                "--eval-jexl",
+                "true",
+            ],
+        )?;
+
+        assert_ios_command(
+            StartAppProtocol {
+                jexl_expression: Some("'true'"),
+                ..Default::default()
+            },
+            &[
+                "simctl",
+                "launch",
+                DEVICE_ID,
+                PACKAGE_NAME,
+                "--",
+                "--nimbus-cli",
+                "--version",
+                "1",
+                "--eval-jexl",
+                "&apos;true&apos;",
+            ],
+        )?;
+
+        assert_ios_command(
+            StartAppProtocol {
+                experiments: Some(&empty_experiments()),
+                ..Default::default()
+            },
+            &[
+                "simctl",
+                "launch",
+                DEVICE_ID,
+                PACKAGE_NAME,
+                "--",
+                "--nimbus-cli",
+                "--version",
+                "1",
+                "--experiments",
+                r#"{"data":[]}"#,
+            ],
+        )?;
+
+        assert_ios_command(
+            StartAppProtocol {
+                experiments: Some(&experiments()),
+                ..Default::default()
+            },
+            &[
+                "simctl",
+                "launch",
+                DEVICE_ID,
+                PACKAGE_NAME,
+                "--",
+                "--nimbus-cli",
+                "--version",
+                "1",
+                "--experiments",
+                r#"{"data":[{"slug":"foo&apos;s experiment"}]}"#,
+            ],
+        )?;
+
+        assert_ios_command(
+            StartAppProtocol {
+                reset_db: true,
+                log_state: true,
+                ..Default::default()
+            },
+            &[
+                "simctl",
+                "launch",
+                DEVICE_ID,
+                PACKAGE_NAME,
+                "--",
+                "--nimbus-cli",
+                "--version",
+                "1",
+                "--reset-db",
+                "--log-state",
+            ],
+        )?;
+
+        assert_ios_command(
+            StartAppProtocol {
+                reset_db: true,
+                log_state: true,
+                experiments: Some(&empty_experiments()),
+                ..Default::default()
+            },
+            &[
+                "simctl",
+                "launch",
+                DEVICE_ID,
+                PACKAGE_NAME,
+                "--",
+                "--nimbus-cli",
+                "--version",
+                "1",
+                "--reset-db",
+                "--log-state",
+                "--experiments",
+                r#"{"data":[]}"#,
+            ],
+        )?;
+
+        Ok(())
     }
 }
