@@ -853,7 +853,9 @@ mod test {
         assert_command_args(
             &cmd,
             ADB,
-            std::iter::chain(["shell", "--"], expected_args.iter().copied()),
+            ["shell", "--"]
+                .into_iter()
+                .chain(expected_args.iter().copied()),
         )?;
 
         let app_with_serial = LaunchableApp::Android {
@@ -864,10 +866,9 @@ mod test {
         assert_command_args(
             &cmd_with_serial,
             ADB,
-            std::iter::chain(
-                ["-s", DEVICE_ID, "shell", "--"],
-                expected_args.iter().copied(),
-            ),
+            ["-s", DEVICE_ID, "shell", "--"]
+                .into_iter()
+                .chain(expected_args.iter().copied()),
         )?;
 
         Ok(())
