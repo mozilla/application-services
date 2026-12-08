@@ -199,7 +199,7 @@ executors:
       - image: cimg/rust:1.91.0
   macos:
     macos:
-      xcode: "26.0"
+      xcode: "26.6"
     resource_class: m4pro.medium
 
 jobs:
