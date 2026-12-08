@@ -44,6 +44,7 @@
 ### Nimbus
 
 - `nimbus-cli open` now works correctly on Android. ([#7849](https://github.com/mozilla/application-services/pull/7849))
+- `nimbus-cli enroll`, `nimbus-cli apply-file`, and `nimbus-cli eval-jexl` should now work across older and newer versions of adb. ([#7889](https://github.com/mozilla/application-services/pull/7889))
 
 # v163.0 (_2026-12-02_)
 
