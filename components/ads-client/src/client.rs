@@ -58,14 +58,18 @@ impl AdsClient {
         self.inner.get_context_id()
     }
 
-    pub(crate) fn record_click(&self, click_url: Url, ohttp: bool) -> Result<(), RecordClickError> {
+    pub(crate) fn record_click(
+        &self,
+        click_url: Url,
+        ohttp: Option<bool>,
+    ) -> Result<(), RecordClickError> {
         self.inner.record_click(click_url, ohttp)
     }
 
     pub(crate) fn record_impression(
         &self,
         impression_url: Url,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), RecordImpressionError> {
         self.inner.record_impression(impression_url, ohttp)
     }
@@ -74,7 +78,7 @@ impl AdsClient {
         &self,
         report_url: Url,
         reason: ReportReason,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), ReportAdError> {
         self.inner.report_ad(report_url, reason, ohttp)
     }
@@ -127,7 +131,7 @@ impl AdsClient {
     fn request_ads(
         &self,
         placements: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionOverride>,
+        request_options: AdsRequestOptionOverride,
     ) -> Result<AdResponse, RequestAdsError> {
         self.inner.request_ads(placements, request_options)
     }
@@ -162,7 +166,11 @@ impl AdsClientInner {
         self.context_id_component.request(DEFAULT_ROTATION_DAYS)
     }
 
-    pub(crate) fn record_click(&self, click_url: Url, ohttp: bool) -> Result<(), RecordClickError> {
+    pub(crate) fn record_click(
+        &self,
+        click_url: Url,
+        ohttp: Option<bool>,
+    ) -> Result<(), RecordClickError> {
         // TODO: Re-enable cache invalidation behind a Nimbus experiment.
         // The mobile team has requested this be temporarily disabled.
         // let mut click_url = click_url.clone();
@@ -182,7 +190,7 @@ impl AdsClientInner {
     pub(crate) fn record_impression(
         &self,
         impression_url: Url,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), RecordImpressionError> {
         // TODO: Re-enable cache invalidation behind a Nimbus experiment.
         // The mobile team has requested this be temporarily disabled.
@@ -227,7 +235,7 @@ impl AdsClientInner {
         &self,
         report_url: Url,
         reason: ReportReason,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), ReportAdError> {
         self.client
             .report_ad(report_url, reason, ohttp)
@@ -243,13 +251,12 @@ impl AdsClientInner {
     pub(crate) fn request_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        mut request_options: Option<AdsRequestOptionOverride>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdImage>, RequestAdsError> {
         // Strip relevance. Explicitly set to empty by using Some().
         // Only tiles requests, or generic requests (which may include tiles), can include relevance.
-        if let Some(ref mut request_options) = request_options {
-            request_options.relevance = Some(HashMap::new());
-        }
+        let mut request_options = request_options.unwrap_or_default();
+        request_options.relevance = Some(HashMap::new());
 
         let response = self
             .request_ads(ad_placement_requests, request_options)
@@ -264,13 +271,12 @@ impl AdsClientInner {
     pub(crate) fn request_spoc_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        mut request_options: Option<AdsRequestOptionOverride>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdSpoc>>, RequestAdsError> {
         // Strip relevance. Explicitly set to empty by using Some().
         // Only tiles requests, or generic requests (which may include tiles), can include relevance.
-        if let Some(ref mut request_options) = request_options {
-            request_options.relevance = Some(HashMap::new());
-        }
+        let mut request_options = request_options.unwrap_or_default();
+        request_options.relevance = Some(HashMap::new());
 
         let result = self.request_ads(ad_placement_requests, request_options);
         result
@@ -290,13 +296,13 @@ impl AdsClientInner {
     pub(crate) fn request_spoc_or_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        mut request_options: Option<AdsRequestOptionOverride>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdImageOrSpoc>>, RequestAdsError> {
         // Strip relevance. Explicitly set to empty by using Some().
         // Only tiles requests, or generic requests (which may include tiles), can include relevance.
-        if let Some(ref mut request_options) = request_options {
-            request_options.relevance = Some(HashMap::new());
-        }
+        let mut request_options = request_options.unwrap_or_default();
+        request_options.relevance = Some(HashMap::new());
+
         let result = self.request_ads(ad_placement_requests, request_options);
         result
             .inspect_err(|e| {
@@ -313,6 +319,9 @@ impl AdsClientInner {
         ad_placement_requests: Vec<AdPlacementRequest>,
         request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdTile>, RequestAdsError> {
+        // Relevance is not stripped for tile ads.
+        let request_options = request_options.unwrap_or_default();
+
         let result = self.request_ads(ad_placement_requests, request_options);
         result
             .inspect_err(|e| {
@@ -342,7 +351,7 @@ impl AdsClientInner {
     fn request_ads(
         &self,
         placements: Vec<AdPlacementRequest>,
-        request_options: Option<AdsRequestOptionOverride>,
+        request_options: AdsRequestOptionOverride,
     ) -> Result<AdResponse, RequestAdsError> {
         // Fetch context_id and pass it through.
         // It may later be omitted in `fetch_ads` if a relevance scoring is also passed.
@@ -571,14 +580,14 @@ mod tests {
             .with_status(200)
             .create();
 
-        ads_client.record_impression(callback_url, false).unwrap();
+        ads_client.record_impression(callback_url, None).unwrap();
 
         mock.assert();
 
         let callback_url_with_cap_key =
             Url::parse(&format!("{}{}&cap_key=test", base_url, path_and_query)).unwrap();
         ads_client
-            .record_impression(callback_url_with_cap_key, false)
+            .record_impression(callback_url_with_cap_key, None)
             .unwrap();
 
         mock.expect(2).assert();
@@ -619,10 +628,13 @@ mod tests {
             .request_image_ads(make_happy_placement_requests(), None)
             .unwrap();
 
-        ads_client.record_click(callback_url, false).unwrap();
+        ads_client.record_click(callback_url, None).unwrap();
 
         ads_client
-            .request_ads(make_happy_placement_requests(), None)
+            .request_ads(
+                make_happy_placement_requests(),
+                AdsRequestOptionOverride::default(),
+            )
             .unwrap();
 
         m1.assert();
@@ -797,6 +809,76 @@ mod tests {
         client.clear_cache().unwrap();
     }
 
+    /// Checks ohttp setting for callback requests.
+    #[test]
+    fn test_default_ohttp_for_callback_requests_are_sent_to_mars() {
+        viaduct_dev::init_backend_dev();
+        let cache = memory_http_cache();
+        let mars_client = MARSClient::new(
+            Environment::Test,
+            Some(cache),
+            None,
+            AdsRequestOptions {
+                ohttp: true,
+                ..Default::default()
+            },
+        );
+
+        let client = new_with_mars_client(mars_client);
+
+        // Other tests exist for handling validity of OHTTP request.
+        // No channel is created, so the OHTTP requests will fail. This test is for whether `ohttp` is enabled.
+        // We only check whether the preflight was called, not whether the request succeeded or not.
+        let mock_preflight_builder: mockito::Mock = mockito::mock("GET", "/ads-preflight")
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(r#"{"geo_location": "US-CA", "normalized_ua": "Firefox/140.0"}"#);
+        let test_url = Url::parse(&mockito::server_url())
+            .unwrap()
+            .join("test")
+            .unwrap();
+
+        // Tests for each of record_click, record_impression, report_ad.
+        // Does not check for request success, only for whether prefetch is called.
+        let test_with = |ohttp: Option<bool>, hits: usize| {
+            let mock_preflight_builder_with_bounds = mock_preflight_builder
+                .clone()
+                .expect_at_most(hits)
+                .expect_at_least(hits);
+
+            let m_preflight = mock_preflight_builder_with_bounds.clone().create();
+            let _ = client.report_ad(test_url.clone(), ReportReason::Inappropriate, ohttp);
+            m_preflight.assert();
+            drop(m_preflight);
+            client.clear_cache().unwrap();
+
+            let m_preflight = mock_preflight_builder_with_bounds.clone().create();
+            let _ = client.record_click(test_url.clone(), ohttp);
+            m_preflight.assert();
+            drop(m_preflight);
+            client.clear_cache().unwrap();
+
+            let m_preflight = mock_preflight_builder_with_bounds.clone().create();
+            let _ = client.record_impression(test_url.clone(), ohttp);
+            m_preflight.assert();
+            drop(m_preflight);
+            client.clear_cache().unwrap();
+        };
+
+        // `ohttp` is set to 'true'.
+        test_with(None, 1);
+        test_with(Some(false), 0);
+
+        client.set_request_options(AdsRequestOptionOverride {
+            ohttp: Some(false),
+            ..Default::default()
+        });
+
+        // `ohttp` is set to 'false'.
+        test_with(None, 0);
+        test_with(Some(true), 1);
+    }
+
     // Currently, relevance is only a desired field to be passed for tiles.
     // We do not currently support passing this for images or spocs.
     // As a result, we explicitly remove any passed relevance field by overriding them.
@@ -853,6 +935,14 @@ mod tests {
         );
         let result =
             client.request_tile_ads(make_happy_placement_requests(), relevance_patch.clone());
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Images call does not pass relevance, when previously set.
+        let m = mockito_adder(HashMap::new(), get_example_happy_image_response());
+        let result = client.request_image_ads(make_happy_placement_requests(), None);
         assert!(result.is_ok());
         m.assert();
         drop(m);

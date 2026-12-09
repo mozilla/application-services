@@ -67,12 +67,11 @@ impl MARSClient {
     pub(crate) fn fetch_ads(
         &self,
         context_id: String,
-        request_options_patch: Option<AdsRequestOptionOverride>,
+        patch_options: AdsRequestOptionOverride,
         placements: Vec<AdPlacementRequest>,
     ) -> Result<(AdResponse, RequestHash), FetchAdsError> {
         // A patch is applied to the stored `AdsRequestOptions` struct (getting the default settings with any request-specific settings applied overtop).
         // Get a temporary lock on settings- long enough to clone.
-        let patch_options = request_options_patch.unwrap_or_default();
         let mut request_options = self.request_options.read().clone();
         request_options.apply(patch_options);
 
@@ -118,15 +117,29 @@ impl MARSClient {
         self.transport.invalidate_cache_by_hash(request_hash)
     }
 
-    pub(crate) fn record_click(&self, callback: Url, ohttp: bool) -> Result<(), RecordClickError> {
+    pub(crate) fn record_click(
+        &self,
+        callback: Url,
+        ohttp: Option<bool>,
+    ) -> Result<(), RecordClickError> {
+        // An `ohttp` patch is applied to the stored `AdsRequestOptions`.
+        // Get a temporary lock on settings- long enough to clone.
+        let default_ohttp = self.request_options.read().ohttp;
+        let ohttp = ohttp.unwrap_or(default_ohttp);
+
         Ok(self.make_callback_request(callback, ohttp)?)
     }
 
     pub(crate) fn record_impression(
         &self,
         callback: Url,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), RecordImpressionError> {
+        // An `ohttp` patch is applied to the stored `AdsRequestOptions`.
+        // Get a temporary lock on settings- long enough to clone.
+        let default_ohttp = self.request_options.read().ohttp;
+        let ohttp = ohttp.unwrap_or(default_ohttp);
+
         Ok(self.make_callback_request(callback, ohttp)?)
     }
 
@@ -134,8 +147,13 @@ impl MARSClient {
         &self,
         mut callback: Url,
         reason: ReportReason,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), ReportAdError> {
+        // An `ohttp` patch is applied to the stored `AdsRequestOptions`.
+        // Get a temporary lock on settings- long enough to clone.
+        let default_ohttp = self.request_options.read().ohttp;
+        let ohttp = ohttp.unwrap_or(default_ohttp);
+
         callback
             .query_pairs_mut()
             .append_pair("reason", reason.as_str());
@@ -206,7 +224,7 @@ mod tests {
             &mockito::server_url()
         ))
         .unwrap();
-        let result = client.record_impression(url, false);
+        let result = client.record_impression(url, None);
         assert!(result.is_ok());
         m.assert();
     }
@@ -218,7 +236,7 @@ mod tests {
 
         let client = make_test_client(None);
         let url = Url::parse(&format!("{}/click_callback_url", &mockito::server_url())).unwrap();
-        let result = client.record_click(url, false);
+        let result = client.record_click(url, None);
         assert!(result.is_ok());
         m.assert();
     }
@@ -240,7 +258,7 @@ mod tests {
             &mockito::server_url()
         ))
         .unwrap();
-        let result = client.report_ad(url, ReportReason::NotInterested, false);
+        let result = client.report_ad(url, ReportReason::NotInterested, None);
         assert!(result.is_ok());
         m.assert();
     }
@@ -261,7 +279,7 @@ mod tests {
 
         let result = client.fetch_ads(
             TEST_CONTEXT_ID.to_string(),
-            None,
+            AdsRequestOptionOverride::default(),
             make_happy_placement_requests(),
         );
         assert!(result.is_ok());
@@ -288,7 +306,7 @@ mod tests {
         let (response1, _) = client
             .fetch_ads(
                 TEST_CONTEXT_ID.to_string(),
-                None,
+                AdsRequestOptionOverride::default(),
                 make_happy_placement_requests(),
             )
             .unwrap();
@@ -298,7 +316,7 @@ mod tests {
         let (response2, _) = client
             .fetch_ads(
                 TEST_CONTEXT_ID.to_string(),
-                None,
+                AdsRequestOptionOverride::default(),
                 make_happy_placement_requests(),
             )
             .unwrap();
@@ -316,7 +334,7 @@ mod tests {
 
         let m = mock("GET", "/click").with_status(200).create();
 
-        let result = client.record_click(callback_url, false);
+        let result = client.record_click(callback_url, None);
         assert!(result.is_ok());
         m.assert();
     }
@@ -331,7 +349,7 @@ mod tests {
 
         let m = mock("GET", "/impression").with_status(200).create();
 
-        let result = client.record_impression(callback_url, false);
+        let result = client.record_impression(callback_url, None);
         assert!(result.is_ok());
         m.assert();
     }

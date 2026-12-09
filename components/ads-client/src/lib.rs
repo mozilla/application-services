@@ -69,7 +69,7 @@ impl MozAdsClient {
     ) -> AdsClientApiResult<()> {
         let url = AdsClientUrl::parse(&click_url)
             .map_err(|e| ComponentError::RecordClick(CallbackRequestError::InvalidUrl(e).into()))?;
-        let ohttp = options.is_some_and(|o| o.ohttp);
+        let ohttp = options.map(|o| o.ohttp);
         self.inner
             .record_click(url, ohttp)
             .map_err(ComponentError::RecordClick)
@@ -86,7 +86,7 @@ impl MozAdsClient {
         let url = AdsClientUrl::parse(&impression_url).map_err(|e| {
             ComponentError::RecordImpression(CallbackRequestError::InvalidUrl(e).into())
         })?;
-        let ohttp = options.is_some_and(|o| o.ohttp);
+        let ohttp = options.map(|o| o.ohttp);
         self.inner
             .record_impression(url, ohttp)
             .map_err(ComponentError::RecordImpression)
@@ -103,7 +103,7 @@ impl MozAdsClient {
     ) -> AdsClientApiResult<()> {
         let url = AdsClientUrl::parse(&report_url)
             .map_err(|e| ComponentError::ReportAd(CallbackRequestError::InvalidUrl(e).into()))?;
-        let ohttp = options.is_some_and(|o| o.ohttp);
+        let ohttp = options.map(|o| o.ohttp);
         self.inner
             .report_ad(url, reason.into(), ohttp)
             .map_err(ComponentError::ReportAd)
