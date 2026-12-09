@@ -70,12 +70,10 @@ impl FirefoxAccount {
     ///
     /// **💾 This method alters the persisted account state.**
     ///
-    /// Applications may call this method to check with the FxA server about the status
-    /// of their authentication tokens. It returns an [`AuthorizationInfo`] struct
-    /// with details about whether the tokens are still active.
-    #[handle_error(Error)]
-    pub fn check_authorization_status(&self) -> ApiResult<AuthorizationInfo> {
-        Ok(self.internal.lock().check_authorization_status()?.into())
+    /// Call this method to validate the current auth tokens. This checks that all expected tokens
+    /// are present and also validates the refresh token with the FxA server.
+    pub fn check_authorization_status(&self) -> AuthorizationStatus {
+        self.internal.lock().check_authorization_status()
     }
 
     /// Disconnect from the user's account.
@@ -115,13 +113,15 @@ impl FirefoxAccount {
     }
 }
 
-#[derive(uniffi::Record)]
-/// Information about the authorization state of the application.
-///
-/// This struct represents metadata about whether the application is currently
-/// connected to the user's account.
-pub struct AuthorizationInfo {
-    pub active: bool,
+#[derive(uniffi::Enum, PartialEq, Eq, Debug)]
+/// Result of the `check_authorization_status()` method.
+pub enum AuthorizationStatus {
+    Valid,
+    Invalid,
+    /// User account was deleted
+    Deleted,
+    /// The request failed, we don't know if the refresh token is good or bad
+    Unknown,
 }
 
 #[derive(uniffi::Enum, Clone, Debug, PartialEq, Eq)]
@@ -198,12 +198,15 @@ pub enum FxaEvent {
     CancelOAuthFlow,
     /// Check the authorization status for a connected account.
     ///
+    /// This event is only valid for the `Connected` state.  In other states, this event is ignored.
+    ///
     /// Send this when issues are detected with the auth tokens for a connected account.  It will
     /// double check for authentication issues with the account.  If it detects them, the state
     /// machine will transition to [FxaState::AuthIssues].  From there you can start an OAuth flow
     /// again to re-connect the user.
     ///
-    /// This event is valid for the `Connected` state.
+    /// If the request fails, for example from a network error, then the user will stay in the
+    /// current state.
     CheckAuthorizationStatus,
     /// An `fxaccounts:change_password` WebChannel message arrived on the device that just changed
     /// its password. `json_payload` is the `data` object of that message and contains the new

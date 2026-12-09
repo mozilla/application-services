@@ -34,7 +34,7 @@ commands:
             fi
             SCCACHE_ARCHIVE="${SCCACHE}.tar.gz"
             SCCACHE_URL="https://github.com/mozilla/sccache/releases/download/${SCCACHE_VERSION}/${SCCACHE_ARCHIVE}"
-            curl -sfSL --retry 5 --retry-delay 10 "${SCCACHE_URL}" | sudo tar -xz --strip-components=1 -C /usr/local/bin/ "${SCCACHE}/sccache"
+            curl -sfSL --retry 5 --retry-all-errors --retry-delay 10 "${SCCACHE_URL}" | sudo tar -xz --strip-components=1 -C /usr/local/bin/ "${SCCACHE}/sccache"
             sudo chmod +x /usr/local/bin/sccache
             # Do not forget to re-export these variables in xc-universal-binary.sh!
             echo 'export "RUSTC_WRAPPER"="sccache"' >> $BASH_ENV
@@ -199,7 +199,7 @@ executors:
       - image: cimg/rust:1.91.0
   macos:
     macos:
-      xcode: "26.0"
+      xcode: "26.6"
     resource_class: m4pro.medium
 
 jobs:
