@@ -48,11 +48,17 @@ impl AdsClientBuilder {
         let (db_path, default_ttl, max_size) = self.http_cache_settings();
         let http_cache = HttpCache::new(db_path, default_ttl, max_size)
             .inspect_err(telemetry::record_build_cache_error)
+            .inspect_err(|e| {
+                error_support::report_error!("ads-client-build-cache", "{e}");
+            })
             .ok();
 
         #[cfg(feature = "stateful")]
         let ads_store = AdsStore::new(self.ads_store_db_path(), DEFAULT_STORE_MAX_SIZE)
             .inspect_err(telemetry::record_ads_store_error)
+            .inspect_err(|e| {
+                error_support::report_error!("ads-client-build-ads-store", "{e}");
+            })
             .ok();
 
         let client = MARSClient::new(

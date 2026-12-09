@@ -18,6 +18,10 @@
 
 ## ✨ What's Changed ✨
 
+### Ads-Client
+
+- Errors now also go through error-support. A network failure or timeout is counted in `expected_failures` under `ads-client`. Every other error is reported in the `rust-component-errors` ping, named after where it happened: `ads-client-<operation>` for the errors a method returns (e.g. `ads-client-request-ads`), and for the errors handled internally `ads-client-build-cache`, `ads-client-open-cache-file`, `ads-client-cache-lookup` (and `-store`, `-cleanup`, `-trim`), `ads-client-build-ads-store`, `ads-client-open-ads-store-file`, `ads-client-invalid-ad-item` and `ads-client-unexpected-ad-kind`. The existing error metrics are still recorded.
+
 ### Android
 
 - Upgraded Kotlin from 2.4.21 to 2.5.0.
@@ -25,6 +29,10 @@
 ### Autofill
 
 - Credit cards can store an optional label (a user-chosen nickname), kept as plain text: `cc_label` on `UpdatableCreditCardFields`, `CreditCard` and `CreditCardCandidate` (defaults to none). On update, a `None` label keeps the stored one and `Some("")` clears it. A v7 schema upgrade adds the column; existing rows have no label. The label syncs as a new optional `cc-label` payload field; older clients round-trip it through the mirror's unknown-fields handling. The change is additive and does not break Kotlin or Swift consumers.
+
+### Error Support
+
+- New `ads-client` key in `expected_failures`.
 
 ### Firefox Accounts
 * The FxA client checks for deleted accounts in the `CheckAuthorizationStatus` event and transitions
