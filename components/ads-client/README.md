@@ -37,8 +37,8 @@ cargo test -p ads-client-integration-tests -- --ignored
 To run a specific test file or test:
 
 ```shell
-cargo test -p ads-client-integration-tests  --test mars -- --ignored
-cargo test -p ads-client-integration-tests  --test http_cache -- --ignored
+cargo test -p ads-client-integration-tests --test mars -- --ignored
+cargo test -p ads-client-integration-tests --test http_cache -- --ignored
 cargo test -p ads-client-integration-tests --test mars test_contract_image_staging -- --ignored
 ```
 
