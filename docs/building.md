@@ -100,7 +100,7 @@ a number of hours to complete.
   > Note that this script might instruct you to set some environment variables, set those by adding them to your
   `.zshrc` or `.bashrc` so they are set by default on your terminal. If it does so instruct you, you must
   run the command again after setting them so the libraries are built.
-5. Run cargo test: `cargo test`
+5. Run cargo test: `cargo test --features viaduct/mobile-nss`
 
 Once you have successfully run `./libs/verify-desktop-environment.sh` and `cargo test` you can move to the [**Building for Fenix**](building.md#building-for-fenix) and [**Building for iOS**](building.md#building-for-firefox-ios) sections below to setup your local environment for testing with our client applications.
 

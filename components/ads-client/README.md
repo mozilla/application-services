@@ -19,8 +19,10 @@ This component is currently still under construction.
 Unit tests are run with
 
 ```shell
-cargo test -p ads-client --features mobile-nss
+cargo test -p ads-client --features viaduct/mobile-nss
 ```
+
+`mobile-nss` should be passed to correctly use `$NSS_DIR` to properly compile `viaduct` locally. It is not needed for the integration tests, as the integration test crate passes it already.
 
 ### Integration Tests
 
@@ -35,9 +37,9 @@ cargo test -p ads-client-integration-tests -- --ignored
 To run a specific test file or test:
 
 ```shell
-cargo test -p ads-client-integration-tests --features mobile-nss --test mars -- --ignored
-cargo test -p ads-client-integration-tests --features mobile-nss --test http_cache -- --ignored
-cargo test -p ads-client-integration-tests --features mobile-nss --test mars test_contract_image_staging -- --ignored
+cargo test -p ads-client-integration-tests  --test mars -- --ignored
+cargo test -p ads-client-integration-tests  --test http_cache -- --ignored
+cargo test -p ads-client-integration-tests --test mars test_contract_image_staging -- --ignored
 ```
 
 **Note:** Integration tests require network access and will make real HTTP requests to the MARS staging API.

@@ -53,4 +53,4 @@ if [[ ! -d "${NSS_DIR}" ]]; then
   popd
 fi;
 
-echo "Looks good! Try running the test suite with \`cargo test\`"
+echo "Looks good! Try running the test suite with \`cargo test --features viaduct/mobile-nss\`"

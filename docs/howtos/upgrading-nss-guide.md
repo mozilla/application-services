@@ -20,7 +20,9 @@ To test out updating NSS version:
 * Ensure you've bumped the NSS in `build-all.sh`
 * Clear any old NSS build artifacts: `rm -rf ./libs/desktop && cargo clean`
 * Install the updates version: `./libs/verify-desktop-environment.sh`
-* Try it out: `cargo test`
+* Try it out: `cargo test --features viaduct/mobile-nss`
+
+`mobile-nss` allows usage of `$NSS_DIR`. `mozilla-central` does not use it, so it is disabled by default.
 
 ---
 

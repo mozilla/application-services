@@ -36,8 +36,10 @@ cargo doc --no-deps --document-private-items --open
 2. Follow these instructions to install your [system-level dependencies](docs/building.md#building-application-services)
 3. Run the a-s Rust unit tests
 ```shell
-cargo test
+cargo test --features viaduct/mobile-nss
 ```
+
+`viaduct/mobile-nss` may be needed for a local build. It is not passed by default, as firefox requires it to be disabled.
 
 ### Consumer build, integration and testing
 The application-services library primary consumers are Fenix (Firefox on Android) and Firefox iOS. Assure you are able to run integration tests (for Android and iOS if using MacOS) by following the instructions to build for Android and iOS integrations.  
