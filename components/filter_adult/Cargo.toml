@@ -10,7 +10,7 @@ clap = { version = "4.5", default-features = false, features = ["std", "derive",
 error-support = { path = "../support/error" }
 md-5 = "0.10"
 thiserror = "2"
-uniffi = { version = "0.32" }
+uniffi = { version = "0.33" }
 
 [[bin]]
 name = "import-site-list"

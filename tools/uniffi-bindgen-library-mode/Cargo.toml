@@ -10,8 +10,8 @@ name = "uniffi-bindgen-library-mode"
 path = "src/main.rs"
 
 [dependencies]
-uniffi = { version = "0.32", features = ["cli"] }
-uniffi_bindgen = { version = "0.32" }
+uniffi = { version = "0.33", features = ["cli"] }
+uniffi_bindgen = { version = "0.33" }
 clap = {version = "4.2", default-features = false, features = ["std", "derive", "help", "usage", "error-context"]}
 cargo_metadata = "0.23"
 camino = "1"

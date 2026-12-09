@@ -16,13 +16,13 @@ lazy_static = { version = "1.4" }
 log = { version = "0.4" }
 parking_lot = { version = ">=0.11,<=0.12" }
 tracing-support = { path = "../tracing" }
-uniffi = { version = "0.32" }
+uniffi = { version = "0.33" }
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 
 [build-dependencies]
-uniffi = { version = "0.32", features=["build"]}
+uniffi = { version = "0.33", features=["build"]}
 
 [features]
 backtrace = ["dep:backtrace"]

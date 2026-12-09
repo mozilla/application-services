@@ -31,7 +31,7 @@ metrics-support = { path = "../support/metrics" }
 sync-guid = { path = "../support/guid", features = ["rusqlite_support", "random"]}
 thiserror = "2"
 anyhow = "1.0"
-uniffi = { version = "0.32" }
+uniffi = { version = "0.33" }
 glean = { version = "71", optional = true }
 
 [dev-dependencies]
@@ -40,4 +40,4 @@ tempfile = "3.1"
 sql-support = { path = "../support/sql" }
 
 [build-dependencies]
-uniffi = { version = "0.32", features=["build"]}
+uniffi = { version = "0.33", features=["build"]}
