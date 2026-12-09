@@ -401,10 +401,6 @@ the details of which are reproduced below.
     <url>https://github.com/bytecodealliance/rustix/blob/main/LICENSE-APACHE</url>
   </license>
   <license>
-    <name>Apache License 2.0: ryu</name>
-    <url>https://github.com/dtolnay/ryu/blob/master/LICENSE-APACHE</url>
-  </license>
-  <license>
     <name>Apache License 2.0: scopeguard</name>
     <url>https://github.com/bluss/scopeguard/blob/master/LICENSE-APACHE</url>
   </license>
@@ -579,6 +575,10 @@ the details of which are reproduced below.
   <license>
     <name>MIT License: winnow</name>
     <url>https://github.com/winnow-rs/winnow/blob/main/LICENSE-MIT</url>
+  </license>
+  <license>
+    <name>MIT License: zmij</name>
+    <url>https://github.com/dtolnay/zmij/blob/master/LICENSE-MIT</url>
   </license>
   <license>
     <name>MIT License: core_maths</name>
