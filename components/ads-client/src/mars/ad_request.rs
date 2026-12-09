@@ -162,6 +162,11 @@ pub enum IABContentTaxonomy {
     IAB3_0,
 }
 
+#[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize)]
+pub(super) struct CallbackBody {
+    pub(super) user_comment: String,
+}
+
 #[cfg(test)]
 mod tests {
     use crate::test_utils::TEST_CONTEXT_ID;
