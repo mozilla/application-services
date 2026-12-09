@@ -10,7 +10,7 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 rust-log-forwarder = { path = "../../components/support/rust-log-forwarder" }
-viaduct = { path = "../../components/viaduct", features = ["mobile-nss", "ohttp"] }
+viaduct = { path = "../../components/viaduct", features = ["ohttp"] }
 nimbus-sdk = { path = "../../components/nimbus" }
 crashtest = { path = "../../components/crashtest" }
 fxa-client = { path = "../../components/fxa-client" }
@@ -44,4 +44,4 @@ glean-sym = { version = "71", features = ["active"] }
 viaduct-backend-rust = { path = "../../components/support/viaduct-backend-rust" }
 
 [features]
-mozbuild-rustlib = ["rc_crypto/mozbuild-rustlib"]
+mozbuild-rustlib = ["rc_crypto/mozbuild-rustlib", "viaduct/mozbuild-rustlib"]

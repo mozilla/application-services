@@ -54,6 +54,4 @@ context_id = { path = "../../components/context_id" }
 glean-sym = { version = "71", features = ["active"] }
 
 [features]
-default = ["mobile-nss"]
-mozbuild-rustlib = ["rc_crypto/mozbuild-rustlib"]
-mobile-nss = ["viaduct/mobile-nss"]
+mozbuild-rustlib = ["rc_crypto/mozbuild-rustlib", "viaduct/mozbuild-rustlib"]
