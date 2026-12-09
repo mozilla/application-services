@@ -41,7 +41,7 @@ jobs:
         env:
           NSS_DIR: ${{ github.workspace }}/libs/desktop/linux-x86-64/nss
           NSS_STATIC: 1
-        run: cargo test -p ads-client-integration-tests -- --ignored
+        run: cargo test -p ads-client-integration-tests --features mobile-nss -- --ignored
       - name: Run ads-client unit tests with feature flag enabled
         env:
           NSS_DIR: ${{ github.workspace }}/libs/desktop/linux-x86-64/nss
@@ -51,4 +51,4 @@ jobs:
         env:
           NSS_DIR: ${{ github.workspace }}/libs/desktop/linux-x86-64/nss
           NSS_STATIC: 1
-        run: cargo test -p ads-client-integration-tests --features stateful -- --ignored
+        run: cargo test -p ads-client-integration-tests --features mobile-nss stateful -- --ignored
