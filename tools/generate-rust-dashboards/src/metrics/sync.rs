@@ -408,7 +408,7 @@ SELECT
     application,
     engine_name,
     success_rate,
-    0 as avg_sync_time, -- TODO: make this work on Mobile
+    avg_sync_time,
     count_total
 FROM
     moz-fx-data-shared-prod.sync_derived.mobile_v1
