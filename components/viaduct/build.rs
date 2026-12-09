@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 fn main() {
-    if cfg!(all(feature = "ohttp", feature = "mobile-nss")) {
-        let nss_dir = std::env::var("NSS_DIR").expect("mobile-nss requires NSS_DIR to be set");
+    if cfg!(all(feature = "ohttp", not(feature = "mozbuild-rustlib"))) {
+        let nss_dir = std::env::var("NSS_DIR").expect("NSS_DIR must be set");
         println!("cargo:rerun-if-env-changed=NSS_DIR");
         let lib_dir = std::path::Path::new(&nss_dir).join("lib");
         for lib in &["pqcwrap_static", "crux", "aarch64-gcm-wrap_c_lib"] {
