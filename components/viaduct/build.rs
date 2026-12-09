@@ -3,7 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 fn main() {
-    if cfg!(all(feature = "ohttp", feature = "mobile-nss")) {
+    println!("cargo:rerun-if-env-changed=MOZ_TOPOBJDIR");
+    if cfg!(all(feature = "ohttp", feature = "mobile-nss"))
+        && std::env::var_os("MOZ_TOPOBJDIR").is_none()
+    {
         let nss_dir = std::env::var("NSS_DIR").expect("mobile-nss requires NSS_DIR to be set");
         println!("cargo:rerun-if-env-changed=NSS_DIR");
         let lib_dir = std::path::Path::new(&nss_dir).join("lib");
