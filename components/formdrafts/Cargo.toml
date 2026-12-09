@@ -1,0 +1,35 @@
+[package]
+name = "formdrafts"
+edition = "2021"
+version = "0.1.0"
+authors = ["Sync Team <sync-team@mozilla.com>"]
+license = "MPL-2.0"
+exclude = ["/android", "/ios"]
+
+[features]
+default = []
+# Enables `create_formdrafts_store_with_nss_keymanager()`, which keeps the
+# encryption key in NSS's `key4.db` (wrapped with a key derived from the
+# primary password, if set). Used on Desktop.
+keydb = ["db-crypto/keydb"]
+
+[dependencies]
+anyhow = "1.0"
+db-crypto = { path = "../support/db-crypto", default-features = false }
+error-support = { path = "../support/error" }
+lazy_static = "1.4"
+parking_lot = ">=0.11,<=0.12"
+rusqlite = { version = "0.37.0", features = ["bundled", "unlock_notify"] }
+serde = "1"
+serde_derive = "1"
+serde_json = "1"
+sql-support = { path = "../support/sql" }
+sync-guid = { path = "../support/guid", features = ["rusqlite_support", "random", "serde_support"] }
+sync15 = { path = "../sync15", features = ["sync-engine"] }
+thiserror = "2"
+uniffi = { version = "0.32" }
+url = "2"
+
+[dev-dependencies]
+error-support = { path = "../support/error", features = ["testing"] }
+nss-as = { path = "../support/rc_crypto/nss" }

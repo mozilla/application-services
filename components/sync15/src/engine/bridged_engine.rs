@@ -169,20 +169,44 @@ impl BridgedEngineWrapper {
 /// The macro always emits `set_clients`; a crate whose UDL doesn't declare it
 /// (logins, webext-storage) simply leaves that inherent method unbound, which is
 /// harmless.
+///
+/// Crates using UniFFI's proc-macros instead of UDL pass `exported`, which
+/// derives `uniffi::Object` and exports the methods, all of them, so the error
+/// type must derive `uniffi::Error`. The parameter names match the UDL crates',
+/// so all bridged engines look the same from Swift and Kotlin:
+/// ```ignore
+/// sync15::uniffi_bridged_engine!(exported FormDraftsBridgedEngine, crate::FormDraftsApiError);
+/// ```
 #[macro_export]
 macro_rules! uniffi_bridged_engine {
     ($name:ident, $error_ty:ty) => {
+        $crate::uniffi_bridged_engine!(@define $name, $error_ty, [], []);
+    };
+    (exported $name:ident, $error_ty:ty) => {
+        $crate::uniffi_bridged_engine!(
+            @define $name,
+            $error_ty,
+            [#[derive(::uniffi::Object)]],
+            [#[::uniffi::export]]
+        );
+    };
+    (@define $name:ident, $error_ty:ty, [$($struct_attr:tt)*], [$($impl_attr:tt)*]) => {
         // This is what UniFFI exposes; it does nothing other than delegate to
         // the shared `BridgedEngineWrapper`, which adapts our `SyncEngine`.
+        $($struct_attr)*
         pub struct $name($crate::engine::BridgedEngineWrapper);
 
+        // Not exported: UniFFI can't pass a `SyncEngine`.
         impl $name {
             pub fn new(
                 inner: ::std::boxed::Box<dyn $crate::engine::SyncEngine + Send + Sync>,
             ) -> Self {
                 Self($crate::engine::BridgedEngineWrapper::new(inner))
             }
+        }
 
+        $($impl_attr)*
+        impl $name {
             pub fn last_sync(&self) -> ::std::result::Result<i64, $error_ty> {
                 self.0.last_sync().map_err(Into::into)
             }
@@ -201,9 +225,9 @@ macro_rules! uniffi_bridged_engine {
 
             pub fn ensure_current_sync_id(
                 &self,
-                sync_id: &str,
+                new_sync_id: &str,
             ) -> ::std::result::Result<String, $error_ty> {
-                self.0.ensure_current_sync_id(sync_id).map_err(Into::into)
+                self.0.ensure_current_sync_id(new_sync_id).map_err(Into::into)
             }
 
             pub fn set_clients(&self, client_data: &str) -> ::std::result::Result<(), $error_ty> {
@@ -216,9 +240,11 @@ macro_rules! uniffi_bridged_engine {
 
             pub fn store_incoming(
                 &self,
-                incoming: Vec<String>,
+                incoming_envelopes_as_json: Vec<String>,
             ) -> ::std::result::Result<(), $error_ty> {
-                self.0.store_incoming(incoming).map_err(Into::into)
+                self.0
+                    .store_incoming(incoming_envelopes_as_json)
+                    .map_err(Into::into)
             }
 
             pub fn apply(
@@ -230,11 +256,11 @@ macro_rules! uniffi_bridged_engine {
 
             pub fn set_uploaded(
                 &self,
-                server_modified_millis: i64,
-                ids: Vec<String>,
+                new_timestamp: i64,
+                uploaded_ids: Vec<String>,
             ) -> ::std::result::Result<(), $error_ty> {
                 self.0
-                    .set_uploaded(server_modified_millis, ids)
+                    .set_uploaded(new_timestamp, uploaded_ids)
                     .map_err(Into::into)
             }
 

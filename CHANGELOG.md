@@ -70,6 +70,10 @@
 
 ## ✨ What's Changed ✨
 
+### Form Drafts
+
+- New `formdrafts` component (proof of concept) for continuing a half-filled form on another device. It stores one encrypted draft per page, with the form data as an opaque JSON string from `SessionStoreUtils.collectFormData()`, and syncs drafts in a new `formdrafts` collection. Drafts expire after 7 days, locally and on the server.
+
 ### Filter Adult
 
 - `import-site-list` now builds `adult_set.bin` from a text file with one base

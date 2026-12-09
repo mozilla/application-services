@@ -34,6 +34,9 @@ const DEFAULT_ENGINES: &[(&str, usize)] = &[
     ("bookmarks", 2),
     ("creditcards", 1),
     ("forms", 1),
+    // Only synced by iOS (via the sync manager), but listed so the engine gets
+    // a `meta/global` entry; without one, `formdrafts` never syncs.
+    ("formdrafts", 1),
     ("history", 1),
     ("prefs", 2),
     ("tabs", 1),
@@ -1595,6 +1598,7 @@ mod tests {
                 ("bookmarks", 2),
                 ("creditcards", 1),
                 ("forms", 1),
+                ("formdrafts", 1),
                 ("history", 1),
                 ("prefs", 2),
                 ("tabs", 1),

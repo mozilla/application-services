@@ -16,6 +16,7 @@ crashtest = { path = "../../components/crashtest" }
 fxa-client = { path = "../../components/fxa-client" }
 logins = { path = "../../components/logins" }
 autofill = { path = "../../components/autofill" }
+formdrafts = { path = "../../components/formdrafts" }
 push = { path = "../../components/push" }
 tabs = { path = "../../components/tabs" }
 places = { path = "../../components/places" }
