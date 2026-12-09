@@ -4,6 +4,11 @@
 
 ## ⚠️ Breaking Changes ⚠️
 
+### Firefox Accounts
+- `check_authorization_status` can now return the `AuthorizationStatus::Deleted` variant, which
+  indicates the account is deleted.  This is technically a breaking change, but no consumers
+  exhaustively check all variants so we don't need to resolve it.
+
 ### Nimbus
 
 - The `--pbcopy` flag has been removed from nimbus-cli. ([#7825](https://github.com/mozilla/application-services/pull/7825))
@@ -13,6 +18,10 @@
 
 ## ✨ What's Changed ✨
 
+### Ads-Client
+
+- Client-stored fallback default settings for request options (ohttp, blocks, etc) can now be stored on initialization in `MozAdsRequestConfigOptions` or set with `set_request_options`.
+
 ### Android
 
 - Upgraded Kotlin from 2.4.21 to 2.5.0.
@@ -21,9 +30,14 @@
 
 - Credit cards can store an optional label (a user-chosen nickname), kept as plain text: `cc_label` on `UpdatableCreditCardFields`, `CreditCard` and `CreditCardCandidate` (defaults to none). On update, a `None` label keeps the stored one and `Some("")` clears it. A v7 schema upgrade adds the column; existing rows have no label. The label syncs as a new optional `cc-label` payload field; older clients round-trip it through the mirror's unknown-fields handling. The change is additive and does not break Kotlin or Swift consumers.
 
+### Firefox Accounts
+* The FxA client checks for deleted accounts in the `CheckAuthorizationStatus` event and transitions
+  to the `Disconnected` state if so.
+
 ### Nimbus
 
 - `nimbus-cli eval-jexl` will now report errors if it cannot launch the app instead of waiting for evaluation results. ([#7846](https://github.com/mozilla/application-services/pull/7846))
+- Nimbus can now localize feature values, so strings written as `$l10n` objects are replaced with the translation for the client's language (e.g. `fr` for `fr-CA`) from the experiment's `localizations`. A client is not enrolled, or is disqualified, when its language or a needed translation is missing. ([#7788](https://github.com/mozilla/application-services/pull/7788))
 
 ### Viaduct
 
@@ -34,6 +48,7 @@
 ### Nimbus
 
 - `nimbus-cli open` now works correctly on Android. ([#7849](https://github.com/mozilla/application-services/pull/7849))
+- `nimbus-cli enroll`, `nimbus-cli apply-file`, and `nimbus-cli eval-jexl` should now work across older and newer versions of adb. ([#7889](https://github.com/mozilla/application-services/pull/7889))
 
 # v163.0 (_2026-12-02_)
 
@@ -56,12 +71,15 @@
 
 - Added the `sync_settings.engine_toggled` metric for per-device syncing, which records each time the user toggles an individual sync engine on or off ([#7813](https://github.com/mozilla/application-services/pull/7813)).
 - `SyncEngineSelection.All` is removed, as no app used it. Pass the engines to sync with `SyncEngineSelection.Some`.
+- `DeviceSettings.enabled_engines` is removed, replaced by `SyncParams.enabled_engines`.
 
 ## ✨ What's Changed ✨
 
-### Ads-Client
+### Sync Manager
 
-- Client-stored fallback default settings for request options (ohttp, blocks, etc) can now be stored on initialization in `MozAdsRequestConfigOptions` or set with `set_request_options`.
+- `SyncResult.account_engine_choices` reports the account-wide engine choices in `meta/global`, so apps using per-device engine choices can adopt them.
+- `SyncParams.enabled_engines` declares all the engines this device has chosen to sync. With `EngineChoicesModel.Device` it must name only known engines and include all of `SyncParams.engines`, otherwise the sync fails with `SyncManagerError.UnknownEngine` or the new `SyncManagerError.UndeclaredEngine`.
+- With `EngineChoicesModel.Device` and no `SyncParams.enabled_engines`, a device has yet to make its choices, so the engines `SyncResult.account_engine_choices` declines aren't synced. The app should adopt those choices and declare them in later syncs.
 
 ### Filter Adult
 
