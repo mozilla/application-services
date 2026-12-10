@@ -33,6 +33,9 @@
 ### Firefox Accounts
 * The FxA client checks for deleted accounts in the `CheckAuthorizationStatus` event and transitions
   to the `Disconnected` state if so.
+* When pairing, the `keys_jwk` key pair now uses the strongest curve that the pairing authority
+  lists in the QR code's `keys_crvs` fragment parameter (P-384 or P-256). Authorities that don't
+  send `keys_crvs` get P-256, as before.
 
 ### Nimbus
 

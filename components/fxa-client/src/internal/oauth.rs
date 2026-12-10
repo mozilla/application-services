@@ -224,8 +224,9 @@ impl FirefoxAccount {
                 "fxa-server: {fxa_server}, pairing-url-fxa-server: {pairing_fxa_server}"
             )));
         }
+        let key_alg = pairing_key_curve(pairing_url.fragment())?;
         url.set_fragment(pairing_url.fragment());
-        self.oauth_flow(url, scopes)
+        self.oauth_flow(url, scopes, key_alg)
     }
 
     /// Initiate an OAuth login flow and return a URL that should be navigated to.
@@ -288,7 +289,7 @@ impl FirefoxAccount {
         }
 
         debug!("oauth flow final set of requested scopes now {scopes:?}");
-        self.oauth_flow(url, scopes)
+        self.oauth_flow(url, scopes, &agreement::ECDH_P256)
     }
 
     /// Fetch an OAuth code for a particular client using a session token from the account state.
@@ -371,13 +372,20 @@ impl FirefoxAccount {
         Ok(resp.code)
     }
 
-    fn oauth_flow(&mut self, mut url: Url, scopes: &[&str]) -> Result<String> {
+    /// `key_alg` is the curve of the key pair whose public half is sent as
+    /// `keys_jwk`, and so the curve the scoped keys get encrypted on.
+    fn oauth_flow(
+        &mut self,
+        mut url: Url,
+        scopes: &[&str],
+        key_alg: &'static agreement::Algorithm,
+    ) -> Result<String> {
         self.clear_access_token_cache();
         let state = util::random_base64_url_string(16)?;
         let code_verifier = util::random_base64_url_string(43)?;
         let code_challenge = digest::digest(&digest::SHA256, code_verifier.as_bytes())?;
         let code_challenge = URL_SAFE_NO_PAD.encode(code_challenge);
-        let scoped_keys_flow = ScopedKeysFlow::with_random_key(&agreement::ECDH_P256)?;
+        let scoped_keys_flow = ScopedKeysFlow::with_random_key(key_alg)?;
         let jwk = scoped_keys_flow.get_public_key_jwk()?;
         let jwk_json = serde_json::to_string(&jwk)?;
         let keys_jwk = URL_SAFE_NO_PAD.encode(jwk_json);
@@ -736,6 +744,37 @@ impl FirefoxAccount {
     }
 }
 
+/// The curves we can use for the pairing `keys_jwk`, strongest first.
+static PAIRING_KEY_CURVES: [(&str, &agreement::Algorithm); 2] = [
+    ("P-384", &agreement::ECDH_P384),
+    ("P-256", &agreement::ECDH_P256),
+];
+
+/// Picks the curve for the pairing `keys_jwk`.
+///
+/// The pairing authority encrypts the scoped keys to our `keys_jwk`, so we
+/// must use a curve it supports. It lists those curves in the `keys_crvs`
+/// parameter of the QR code's fragment, and we take the strongest one we
+/// also support, whatever order the list is in. An authority that predates
+/// `keys_crvs` only supports P-256.
+fn pairing_key_curve(fragment: Option<&str>) -> Result<&'static agreement::Algorithm> {
+    let keys_crvs = fragment.and_then(|fragment| {
+        url::form_urlencoded::parse(fragment.as_bytes())
+            .find(|(name, _)| name == "keys_crvs")
+            .map(|(_, value)| value.into_owned())
+    });
+    let Some(keys_crvs) = keys_crvs else {
+        return Ok(&agreement::ECDH_P256);
+    };
+    let curve = PAIRING_KEY_CURVES
+        .iter()
+        .find(|(crv, _)| keys_crvs.split(',').any(|offered| offered == *crv));
+    match curve {
+        Some((_, alg)) => Ok(*alg),
+        None => Err(Error::UnsupportedPairingCurves(keys_crvs)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{http_client::*, Config};
@@ -915,6 +954,81 @@ mod tests {
         assert_eq!(params["access_type"], "offline");
         assert_eq!(params["keys_jwk"].len(), 168);
         assert_eq!(params["redirect_uri"], "https://foo.bar");
+    }
+
+    #[test]
+    fn test_pairing_key_curve() {
+        let p256 = Some(&agreement::ECDH_P256);
+        let p384 = Some(&agreement::ECDH_P384);
+        for (fragment, expected) in [
+            // Authorities that predate `keys_crvs` only support P-256.
+            (None, p256),
+            (Some("channel_id=a&channel_key=b"), p256),
+            // We take the strongest curve we share, whatever the order.
+            (Some("channel_id=a&keys_crvs=P-256,P-384"), p384),
+            (Some("keys_crvs=P-384,P-256"), p384),
+            (Some("keys_crvs=P-256%2CP-384"), p384),
+            (Some("keys_crvs=P-384"), p384),
+            (Some("keys_crvs=P-256"), p256),
+            (Some("keys_crvs=P-521,P-256"), p256),
+            // An authority that lists nothing we support can't pair with us.
+            (Some("keys_crvs=P-521"), None),
+            (Some("keys_crvs="), None),
+            (Some("keys_crvs=p-384"), None),
+        ] {
+            match (pairing_key_curve(fragment), expected) {
+                (Ok(alg), Some(expected)) => assert!(alg == expected, "{fragment:?}"),
+                (Err(Error::UnsupportedPairingCurves(_)), None) => {}
+                _ => panic!("unexpected result for {fragment:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn test_pairing_flow_uses_advertised_curve() {
+        nss_as::ensure_initialized();
+        const SCOPES: &[&str] = &["https://identity.mozilla.com/apps/oldsync"];
+        const FRAGMENT: &str = "channel_id=658db7fe98b249a5897b884f98fb31b7&channel_key=1hIDzTj5oY2HDeSg_jA2DhcOcAn5Uqq0cAYlZRNUIo4&keys_crvs=P-256,P-384";
+
+        let config = Config::new(
+            "https://accounts.firefox.com",
+            "12345678",
+            "https://foo.bar",
+        );
+        let mut fxa = FirefoxAccount::with_config(config);
+        let url = fxa
+            .begin_pairing_flow(
+                &format!("https://accounts.firefox.com/pair#{FRAGMENT}"),
+                "",
+                SCOPES,
+                "test_pairing_flow_uses_advertised_curve",
+            )
+            .unwrap();
+        let flow_url = Url::parse(&url).unwrap();
+        assert_eq!(flow_url.fragment(), Some(FRAGMENT));
+        let params: HashMap<String, String> = flow_url.query_pairs().into_owned().collect();
+        let jwk: serde_json::Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(&params["keys_jwk"]).unwrap()).unwrap();
+        assert_eq!(jwk["crv"], "P-384");
+        assert_eq!(params["keys_jwk"].len(), 224);
+    }
+
+    #[test]
+    fn test_pairing_flow_unsupported_curves() {
+        nss_as::ensure_initialized();
+        let config = Config::new(
+            "https://accounts.firefox.com",
+            "12345678",
+            "https://foo.bar",
+        );
+        let mut fxa = FirefoxAccount::with_config(config);
+        let result = fxa.begin_pairing_flow(
+            "https://accounts.firefox.com/pair#channel_id=foo&channel_key=bar&keys_crvs=P-521",
+            "",
+            &["https://identity.mozilla.com/apps/oldsync"],
+            "test_pairing_flow_unsupported_curves",
+        );
+        assert!(matches!(result, Err(Error::UnsupportedPairingCurves(_))));
     }
 
     #[test]

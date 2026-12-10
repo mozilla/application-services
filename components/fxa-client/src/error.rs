@@ -109,6 +109,9 @@ pub enum Error {
     #[error("Origin mismatch: {0}")]
     OriginMismatch(String),
 
+    #[error("The pairing authority supports no curve we can use: {0}")]
+    UnsupportedPairingCurves(String),
+
     #[error("Remote key and local key mismatch")]
     MismatchedKeys,
 
