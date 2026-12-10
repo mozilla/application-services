@@ -142,10 +142,18 @@ impl StateManager {
         self.persisted_state.access_token_cache.get(scope)
     }
 
+    pub fn has_cached_access_token(&self, scope: &str) -> bool {
+        self.persisted_state.access_token_cache.contains_key(scope)
+    }
+
     pub fn add_cached_access_token(&mut self, scope: impl Into<String>, token: AccessTokenInfo) {
         self.persisted_state
             .access_token_cache
             .insert(scope.into(), token);
+    }
+
+    pub fn remove_cached_access_token(&mut self, scope: &str) {
+        self.persisted_state.access_token_cache.remove(scope);
     }
 
     pub fn clear_access_token_cache(&mut self) {
@@ -185,7 +193,7 @@ impl StateManager {
         // acquired a session token before the oauth flow
         if self.session_token().is_none() && new_session_token.is_none() {
             error_support::report_error!(
-                "fxaclient-complete-oauth-without-session-token",
+                "fxa-client-complete-oauth-without-session-token",
                 "complete_oauth_flow called without a session token"
             );
         }
@@ -246,27 +254,41 @@ impl StateManager {
     }
 
     pub fn get_initial_state(&self) -> FxaState {
-        match &self.persisted_state.refresh_token {
-            Some(refresh_token) => {
-                // Bug 2092420 - may have a refresh token even though we are in an AuthIssues state,
-                // and partially recovered because the token was actually OK. But we threw away the
-                // sync key in that case, so we need to roll back to AuthIssues again to recover it.
-                if refresh_token.scopes.contains(scopes::OLD_SYNC)
-                    && self.get_scoped_key(scopes::OLD_SYNC).is_none()
-                {
-                    FxaState::AuthIssues
-                } else {
-                    FxaState::Connected
-                }
+        if self.persisted_state.refresh_token.is_some() {
+            if self.stored_auth_state().is_valid() {
+                FxaState::Connected
+            } else {
+                FxaState::AuthIssues
             }
-            None => {
-                if self.persisted_state.logged_out_from_auth_issues {
-                    FxaState::AuthIssues
-                } else {
-                    FxaState::Disconnected
-                }
-            }
+        } else if self.persisted_state.logged_out_from_auth_issues {
+            FxaState::AuthIssues
+        } else {
+            FxaState::Disconnected
         }
+    }
+
+    /// Check the stored authorization state
+    ///
+    /// If the state is valid, the refresh token will be returned.
+    /// If the state is invalid, then None will be returned.
+    pub fn stored_auth_state(&self) -> StoredAuthState<'_> {
+        if self.session_token().is_none() {
+            // Missing session token is an invalid auth state for now since we need it for
+            // `get_attached_clients()`.  Once we only can use the refresh token for all operations,
+            // consider removing this branch.
+            return StoredAuthState::Invalid;
+        }
+        let Some(refresh_token) = self.refresh_token() else {
+            // Missing refresh token
+            return StoredAuthState::Invalid;
+        };
+        if refresh_token.scopes.contains(scopes::OLD_SYNC)
+            && self.get_scoped_key(scopes::OLD_SYNC).is_none()
+        {
+            // Missing sync key
+            return StoredAuthState::Invalid;
+        }
+        StoredAuthState::Valid { refresh_token }
     }
 
     /// Handle the auth tokens changing
@@ -311,6 +333,17 @@ impl StateManager {
     }
 }
 
+pub enum StoredAuthState<'a> {
+    Valid { refresh_token: &'a RefreshToken },
+    Invalid,
+}
+
+impl StoredAuthState<'_> {
+    pub fn is_valid(&self) -> bool {
+        matches!(self, Self::Valid { .. })
+    }
+}
+
 #[cfg(test)]
 impl StateManager {
     pub fn is_access_token_cache_empty(&self) -> bool {
@@ -319,6 +352,10 @@ impl StateManager {
 
     pub fn force_refresh_token(&mut self, token: RefreshToken) {
         self.persisted_state.refresh_token = Some(token)
+    }
+
+    pub fn force_session_token(&mut self, token: impl Into<String>) {
+        self.persisted_state.session_token = Some(token.into())
     }
 
     pub fn force_current_device_id(&mut self, device_id: impl Into<String>) {

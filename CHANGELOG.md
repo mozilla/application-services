@@ -1,10 +1,116 @@
-# v163.0 (In progress)
+# v164.0 (In progress)
 
 [Full Changelog](In progress)
+
+## ⚠️ Breaking Changes ⚠️
+
+### Ads-Client
+
+- Client-stored fallback default settings for request options (ohttp, blocks, etc) can now be stored on initialization with `MozAdsRequestOptions` or set with `set_request_options`. These settings can still be overridden on a request-to-request basis. As a result, fields like `blocks`, `flags`, `ohttp` are now `Option`. This is technically breaking, but Android/iOS do not currently pass options, and Desktop allows nullable easily.
+
+### Firefox Accounts
+- `check_authorization_status` can now return the `AuthorizationStatus::Deleted` variant, which
+  indicates the account is deleted.  This is technically a breaking change, but no consumers
+  exhaustively check all variants so we don't need to resolve it.
+
+### Nimbus
+
+- The `--pbcopy` flag has been removed from nimbus-cli. ([#7825](https://github.com/mozilla/application-services/pull/7825))
+- The `start-server` subcommand has been removed from nimbus-cli. ([#7826](https://github.com/mozilla/application-services/pull/7826))
+- Deeplink support has been removed from nimbus-cli. ([#7828](https://github.com/mozilla/application-services/pull/7828))
+- The `--passthrough` flag has been removed from nimbus-cli. ([#7847](https://github.com/mozilla/application-services/pull/7847))
+
+## ✨ What's Changed ✨
+
+### Ads-Client
+
+- Errors now also go through error-support. A network failure or timeout is counted in `expected_failures` under `ads-client`. Every other error is reported in the `rust-component-errors` ping, named after where it happened: `ads-client-<operation>` for the errors a method returns (e.g. `ads-client-request-ads`), and for the errors handled internally `ads-client-build-cache`, `ads-client-open-cache-file`, `ads-client-cache-lookup` (and `-store`, `-cleanup`, `-trim`), `ads-client-build-ads-store`, `ads-client-open-ads-store-file`, `ads-client-invalid-ad-item` and `ads-client-unexpected-ad-kind`. The existing error metrics are still recorded.
+
+### Android
+
+- Upgraded Kotlin from 2.4.21 to 2.5.0.
+
+### Autofill
+
+- Credit cards can store an optional label (a user-chosen nickname), kept as plain text: `cc_label` on `UpdatableCreditCardFields`, `CreditCard` and `CreditCardCandidate` (defaults to none). On update, a `None` label keeps the stored one and `Some("")` clears it. A v7 schema upgrade adds the column; existing rows have no label. The label syncs as a new optional `cc-label` payload field; older clients round-trip it through the mirror's unknown-fields handling. The change is additive and does not break Kotlin or Swift consumers.
+
+### Error Support
+
+- New `ads-client` key in `expected_failures`.
+
+### Firefox Accounts
+* The FxA client checks for deleted accounts in the `CheckAuthorizationStatus` event and transitions
+  to the `Disconnected` state if so.
+
+### Nimbus
+
+- `nimbus-cli eval-jexl` will now report errors if it cannot launch the app instead of waiting for evaluation results. ([#7846](https://github.com/mozilla/application-services/pull/7846))
+- Nimbus can now localize feature values, so strings written as `$l10n` objects are replaced with the translation for the client's language (e.g. `fr` for `fr-CA`) from the experiment's `localizations`. A client is not enrolled, or is disqualified, when its language or a needed translation is missing. ([#7788](https://github.com/mozilla/application-services/pull/7788))
+
+### Viaduct
+
+- Added proxy support to the Rust (`reqwest`) backend used on iOS: `viaduct_init_backend_rust_with_proxy(proxy_url)` initializes the backend with an HTTP/HTTPS proxy, and `viaduct_backend_rust_set_proxy(proxy_url)` changes or removes it at runtime (e.g. when a VPN is toggled).
+
+## 🔧 What's Fixed 🔧
+
+### Nimbus
+
+- `nimbus-cli open` now works correctly on Android. ([#7849](https://github.com/mozilla/application-services/pull/7849))
+- `nimbus-cli enroll`, `nimbus-cli apply-file`, and `nimbus-cli eval-jexl` should now work across older and newer versions of adb. ([#7889](https://github.com/mozilla/application-services/pull/7889))
+
+# v163.0 (_2026-12-02_)
+
+[Full Changelog](https://github.com/mozilla/application-services/compare/v162.0...v163.0)
+
+## ⚠️ Breaking Changes ⚠️
+
+### Firefox Accounts
+- `check_authorization_status()` now returns the `AuthorizationStatus` enum instead of the
+  `AuthorizationInfo` struct.  The main difference is that applications should now handle
+  `AuthorizationStatus::Unknown` which indicates the check was inconclusive.
+
+### Logins
+- Kotlin: KeyRegenerationEventReason value names now use UPPER_SNAKE_CASE naming.
+  e.g. KeyRegenerationEventReason.Lost is now KeyRegenerationEventReason.LOST.
+
+## ✨ What's Changed ✨
+
+### Sync Manager
+
+- Added the `sync_settings.engine_toggled` metric for per-device syncing, which records each time the user toggles an individual sync engine on or off ([#7813](https://github.com/mozilla/application-services/pull/7813)).
+- `SyncEngineSelection.All` is removed, as no app used it. Pass the engines to sync with `SyncEngineSelection.Some`.
+- `DeviceSettings.enabled_engines` is removed, replaced by `SyncParams.enabled_engines`.
+
+## ✨ What's Changed ✨
+
+### Sync Manager
+
+- `SyncResult.account_engine_choices` reports the account-wide engine choices in `meta/global`, so apps using per-device engine choices can adopt them.
+- `SyncParams.enabled_engines` declares all the engines this device has chosen to sync. With `EngineChoicesModel.Device` it must name only known engines and include all of `SyncParams.engines`, otherwise the sync fails with `SyncManagerError.UnknownEngine` or the new `SyncManagerError.UndeclaredEngine`.
+- With `EngineChoicesModel.Device` and no `SyncParams.enabled_engines`, a device has yet to make its choices, so the engines `SyncResult.account_engine_choices` declines aren't synced. The app should adopt those choices and declare them in later syncs.
+
+### Filter Adult
+
+- `import-site-list` now builds `adult_set.bin` from a text file with one base
+  domain per line, instead of from the old `FilterAdult.sys.mjs`.
+
+### SQL support
+
+- Components no longer keep SQLite temp storage in memory on 32-bit targets other than Android, so large write statements spill their statement journal to a file instead of exhausting the address space ([bug 2096379](https://bugzilla.mozilla.org/show_bug.cgi?id=2096379)).
+### Logins
+
+- Added `LoginStore::check_decryptability()`, which counts the stored logins that do not decrypt with the current key without returning or deleting anything, to tell a few unreadable logins apart from a key that no longer fits the store. It fails as soon as the key itself is unavailable, with the key manager's own error (`AuthenticationCanceled`, `MissingKey`, `InvalidKey`, `NSSAuthenticationError`, ...) rather than `UnexpectedLoginsApiError`, instead of asking for the key once per login. ([bug 2095514](https://bugzilla.mozilla.org/show_bug.cgi?id=2095514))
+
+### Remote Settings
+
+- Content signatures are now verified against a payload that includes the collection identifier (`"{bid}/{cid}"`), binding signatures to their collection. ([remote-settings#1650](https://github.com/mozilla/remote-settings/pull/1650))
+- Upgraded `canonical_json` to 0.7.0, which sorts object keys regardless of `serde_json`'s `preserve_order` feature.
 
 # v162.0 (_2026-11-19_)
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v161.0...v162.0)
+
+## ⚠️ Breaking Changes ⚠️
 
 ### Nimbus
 
@@ -15,11 +121,13 @@
 parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/mozilla/application-services/pull/7784))
 - Support for Focus (iOS and Android) has been removed from `nimbus-cli`. ([#7787](https://github.com/mozilla/application-services/pull/7787))
 
-## ⚠️ Breaking Changes ⚠️
-
 ### Firefox Accounts
 - Removed the deprecated `FxaRustAuthState` struct and the `get_auth_state()` method.
   Changed `FxaState::Authenticating::initial_state` to store a `FxaState` value.
+
+### Error support
+- Removed the `RustComponentsErrorTelemetry` type.  The Rust code now reports telemetry itself.
+  Use `error_support::report_error` if you want to manually trigger the ping.
 
 ## ✨ What's Changed ✨
 
@@ -33,6 +141,7 @@ parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/moz
 
 - OHTTP requests always send `X-User-Agent`: the preflight's, else the new `MozAdsClientBuilder.userAgent()`, else viaduct's global default user agent. With none, the request fails.
 - The HTTP cache no longer keeps a response past its `Cache-Control: max-age` when the response was already old on arrival, for example a preflight served from the platform's HTTP cache.
+- An invalid `MozAdsCacheConfig` setting (a TTL or size out of range, or a blank path) now falls back to its own default and keeps the others, instead of dropping the whole configuration for a cache in memory. It is still recorded in `build_cache_error`.
 
 ### Autofill
 
@@ -61,6 +170,10 @@ parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/moz
 ### Sync Manager
 
 - `EngineChoicesModel.Device` implements per-device engine choices. It's for testing only for now.
+
+### Tabs
+
+- New optional `tabsDisabled` field in the tabs record. Clients set it with `LocalTabsInfo.tabs_disabled` and read it with `ClientRemoteTabs.tabs_disabled`.
 
 ## ⚠️ Breaking Changes ⚠️
 
@@ -101,6 +214,7 @@ parses them directly with `clap::Parser::parse`. ([#7784](https://github.com/moz
 ### Remote Settings
 
 - `env.distribution` in JEXL `filter_expression`s is now `"default"` when `RemoteSettingsContext::distribution` is unset, matching the Gecko client. Previously the field was absent from `env`. ([bug 2068685](https://bugzilla.mozilla.org/show_bug.cgi?id=2068685))
+
 ### Merino
 
 - `SuggestClient` now manages search sessions, sending the session ID (`sid`) and sequence number (`seq`) with suggest requests. A session starts automatically with the first request; consumers should call the new `reset_session()`  to end long-lived sessions.

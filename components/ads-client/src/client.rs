@@ -4,8 +4,7 @@
 */
 
 use crate::ads::{AdImage, AdImageOrSpoc, AdSpoc, AdTile};
-use crate::bytesize::ByteSize;
-use crate::http_cache::{CachePolicy, HttpCache};
+use crate::http_cache::CachePolicy;
 use crate::mars::ad_request::{AdPlacementRequest, AdRequestFlags, AdRequestRelevance};
 use crate::mars::ad_response::AdResponse;
 use crate::mars::error::{RecordClickError, RecordImpressionError, ReportAdError};
@@ -20,17 +19,15 @@ use crate::{
     worker::{self, BackgroundWorker, DispatchRequest},
     MozAdsPlacementRequestWithCount,
 };
-use config::AdsClientConfig;
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
 use error::RequestAdsError;
 use sql_support::open_database;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 use url::Url;
 use uuid::Uuid;
 
-pub(crate) mod config;
+pub(crate) mod builder;
 pub(crate) mod error;
 
 const DEFAULT_ROTATION_DAYS: u8 = 3;
@@ -49,10 +46,17 @@ pub struct AdsClientInner {
 }
 
 impl AdsClient {
-    pub(crate) fn new(client_config: AdsClientConfig) -> Self {
+    pub(crate) fn new(
+        client: MARSClient,
+        #[cfg(feature = "stateful")] ads_store: Option<AdsStore>,
+    ) -> Self {
         #[cfg(feature = "stateful")]
         let worker_config = client_config.worker_config.clone();
-        let inner = Arc::new(AdsClientInner::new(client_config));
+        let inner = Arc::new(AdsClientInner::new(
+            client,
+            #[cfg(feature = "stateful")]
+            ads_store,
+        ));
 
         #[cfg(feature = "stateful")]
         let worker =
@@ -73,14 +77,18 @@ impl AdsClient {
         self.inner.get_context_id()
     }
 
-    pub(crate) fn record_click(&self, click_url: Url, ohttp: bool) -> Result<(), RecordClickError> {
+    pub(crate) fn record_click(
+        &self,
+        click_url: Url,
+        ohttp: Option<bool>,
+    ) -> Result<(), RecordClickError> {
         self.inner.record_click(click_url, ohttp)
     }
 
     pub(crate) fn record_impression(
         &self,
         impression_url: Url,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), RecordImpressionError> {
         self.inner.record_impression(impression_url, ohttp)
     }
@@ -89,7 +97,7 @@ impl AdsClient {
         &self,
         report_url: Url,
         reason: ReportReason,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), ReportAdError> {
         self.inner.report_ad(report_url, reason, ohttp)
     }
@@ -97,60 +105,45 @@ impl AdsClient {
     pub(crate) fn request_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdImage>, RequestAdsError> {
         self.inner
-            .request_image_ads(ad_placement_requests, flags, options, ohttp, blocks)
+            .request_image_ads(ad_placement_requests, request_options)
     }
 
     pub(crate) fn request_spoc_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdSpoc>>, RequestAdsError> {
         self.inner
-            .request_spoc_ads(ad_placement_requests, flags, options, ohttp, blocks)
+            .request_spoc_ads(ad_placement_requests, request_options)
     }
 
     pub(crate) fn request_tile_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
-        relevance: AdRequestRelevance,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdTile>, RequestAdsError> {
-        self.inner.request_tile_ads(
-            ad_placement_requests,
-            flags,
-            options,
-            ohttp,
-            blocks,
-            relevance,
-        )
+        self.inner
+            .request_tile_ads(ad_placement_requests, request_options)
     }
 
     pub(crate) fn request_spoc_or_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdImageOrSpoc>>, RequestAdsError> {
         self.inner
-            .request_spoc_or_image_ads(ad_placement_requests, flags, options, ohttp, blocks)
+            .request_spoc_or_image_ads(ad_placement_requests, request_options)
     }
 
     pub(crate) fn shutdown(&self) {
         self.inner.shutdown();
+    }
+
+    pub(crate) fn set_request_options(&self, new_options: impl Into<AdsRequestOptionOverride>) {
+        self.inner.set_request_options(new_options.into());
     }
 
     #[cfg(feature = "stateful")]
@@ -181,19 +174,17 @@ impl AdsClient {
     fn request_ads(
         &self,
         placements: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
-        relevance: AdRequestRelevance,
+        request_options: AdsRequestOptionOverride,
     ) -> Result<AdResponse, RequestAdsError> {
-        self.inner
-            .request_ads(placements, flags, options, ohttp, blocks, relevance)
+        self.inner.request_ads(placements, request_options)
     }
 }
 
 impl AdsClientInner {
-    pub(crate) fn new(client_config: AdsClientConfig) -> Self {
+    pub(crate) fn new(
+        client: MARSClient,
+        #[cfg(feature = "stateful")] ads_store: Option<AdsStore>,
+    ) -> Self {
         let context_id_component = ContextIDComponent::new(
             &Uuid::new_v4().to_string(),
             0,
@@ -201,46 +192,6 @@ impl AdsClientInner {
             Box::new(DefaultContextIdCallback),
         );
 
-        let environment = client_config.environment;
-
-        // Configure the HttpCache if a path is provided (otherwise, default to memory).
-        // Defaults for ttl and cache size set in the builder if unspecified.
-        let mut http_cache = HttpCache::builder();
-        if let Some(config) = client_config.cache_config {
-            http_cache = http_cache.db_path(config.db_path);
-            if let Some(default_cache_ttl) = config.default_cache_ttl_seconds {
-                http_cache = http_cache.default_ttl(Duration::from_secs(default_cache_ttl));
-            }
-            if let Some(max_size_mib) = config.max_size_mib {
-                http_cache = http_cache.max_size(ByteSize::mib(max_size_mib));
-            }
-        }
-
-        let http_cache = match http_cache.build() {
-            Ok(cache) => Some(cache),
-            Err(e) => {
-                telemetry::record_build_cache_error(&e);
-                None
-            }
-        };
-
-        // Configure the AdsStore if a path is provided (otherwise, default to memory).
-        #[cfg(feature = "stateful")]
-        let mut ads_store = AdsStore::builder();
-        #[cfg(feature = "stateful")]
-        if let Some(config) = client_config.store_config {
-            ads_store = ads_store.db_path(config.db_path);
-        }
-        #[cfg(feature = "stateful")]
-        let ads_store = match ads_store.build() {
-            Ok(store) => Some(store),
-            Err(e) => {
-                telemetry::record_ads_store_error(&e);
-                None
-            }
-        };
-
-        let client = MARSClient::new(environment, http_cache, client_config.user_agent);
         telemetry::record_client_operation(ClientOperation::New);
         Self {
             #[cfg(feature = "stateful")]
@@ -281,7 +232,11 @@ impl AdsClientInner {
         self.context_id_component.request(DEFAULT_ROTATION_DAYS)
     }
 
-    pub(crate) fn record_click(&self, click_url: Url, ohttp: bool) -> Result<(), RecordClickError> {
+    pub(crate) fn record_click(
+        &self,
+        click_url: Url,
+        ohttp: Option<bool>,
+    ) -> Result<(), RecordClickError> {
         // TODO: Re-enable cache invalidation behind a Nimbus experiment.
         // The mobile team has requested this be temporarily disabled.
         // let mut click_url = click_url.clone();
@@ -301,7 +256,7 @@ impl AdsClientInner {
     pub(crate) fn record_impression(
         &self,
         impression_url: Url,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), RecordImpressionError> {
         // TODO: Re-enable cache invalidation behind a Nimbus experiment.
         // The mobile team has requested this be temporarily disabled.
@@ -346,7 +301,7 @@ impl AdsClientInner {
         &self,
         report_url: Url,
         reason: ReportReason,
-        ohttp: bool,
+        ohttp: Option<bool>,
     ) -> Result<(), ReportAdError> {
         self.client
             .report_ad(report_url, reason, ohttp)
@@ -396,8 +351,11 @@ impl AdsClientInner {
         Ok(())
     }
 
-    // relevance is not implemented for image ads, using an empty HashMap.
-    pub(crate) fn request_image_ads(
+    /// Ad fetching function designed to be run in the background.
+    /// It can fetch and store ads of any type (handled with `Ad` enum), storing them
+    /// in client's AdStore structure (to be fetched later, by a different function).
+    #[cfg(feature = "stateful")]
+    pub(crate) fn prefetch_ads_request(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
         flags: AdRequestFlags,
@@ -405,15 +363,52 @@ impl AdsClientInner {
         ohttp: bool,
         blocks: Vec<String>,
     ) -> Result<HashMap<String, AdImage>, RequestAdsError> {
+        // Strip relevance. Explicitly set to empty by using Some().
+        // Only tiles requests, or generic requests (which may include tiles), can include relevance.
+        let mut request_options = request_options.unwrap_or_default();
+        request_options.relevance = Some(HashMap::new());
+
         let response = self
             .request_ads(
                 ad_placement_requests,
-                flags,
-                options,
-                ohttp,
-                blocks,
-                AdRequestRelevance::default(),
+                mars_options.flags,
+                Some(mars_options.cache_policy),
+                mars_options.ohttp,
+                mars_options.blocks,
+                relevance,
             )
+            .inspect_err(|e| {
+                telemetry::record_client_error(ClientOperation::RequestAds, e);
+            })?;
+        telemetry::record_client_operation(ClientOperation::RequestAds);
+
+        // Extract ads, and convert the raw Strings into PlacementIds.
+        let ads = response
+            .data
+            .into_iter()
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect();
+
+        // Stores the ads in the ad store.
+        // TODO: All synchronous ad requests will need to work this way- prefetch, get from the store.
+        self.store_ads(ads)?;
+
+        Ok(())
+    }
+
+    // relevance is not implemented for image ads, using an empty HashMap.
+    pub(crate) fn request_image_ads(
+        &self,
+        ad_placement_requests: Vec<AdPlacementRequest>,
+        request_options: Option<AdsRequestOptionOverride>,
+    ) -> Result<HashMap<String, AdImage>, RequestAdsError> {
+        // Strip relevance. Explicitly set to empty by using Some().
+        // Only tiles requests, or generic requests (which may include tiles), can include relevance.
+        let mut request_options = request_options.unwrap_or_default();
+        request_options.relevance = Some(HashMap::new());
+
+        let response = self
+            .request_ads(ad_placement_requests, request_options)
             .inspect_err(|e| {
                 telemetry::record_client_error(ClientOperation::RequestAds, e);
             })?;
@@ -425,19 +420,14 @@ impl AdsClientInner {
     pub(crate) fn request_spoc_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdSpoc>>, RequestAdsError> {
-        let result = self.request_ads(
-            ad_placement_requests,
-            flags,
-            options,
-            ohttp,
-            blocks,
-            AdRequestRelevance::default(),
-        );
+        // Strip relevance. Explicitly set to empty by using Some().
+        // Only tiles requests, or generic requests (which may include tiles), can include relevance.
+        let mut request_options = request_options.unwrap_or_default();
+        request_options.relevance = Some(HashMap::new());
+
+        let result = self.request_ads(ad_placement_requests, request_options);
         result
             .inspect_err(|e| {
                 telemetry::record_client_error(ClientOperation::RequestAds, e);
@@ -455,19 +445,14 @@ impl AdsClientInner {
     pub(crate) fn request_spoc_or_image_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, Vec<AdImageOrSpoc>>, RequestAdsError> {
-        let result = self.request_ads(
-            ad_placement_requests,
-            flags,
-            options,
-            ohttp,
-            blocks,
-            AdRequestRelevance::default(),
-        );
+        // Strip relevance. Explicitly set to empty by using Some().
+        // Only tiles requests, or generic requests (which may include tiles), can include relevance.
+        let mut request_options = request_options.unwrap_or_default();
+        request_options.relevance = Some(HashMap::new());
+
+        let result = self.request_ads(ad_placement_requests, request_options);
         result
             .inspect_err(|e| {
                 telemetry::record_client_error(ClientOperation::RequestAds, e);
@@ -481,20 +466,12 @@ impl AdsClientInner {
     pub(crate) fn request_tile_ads(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
-        relevance: AdRequestRelevance,
+        request_options: Option<AdsRequestOptionOverride>,
     ) -> Result<HashMap<String, AdTile>, RequestAdsError> {
-        let result = self.request_ads(
-            ad_placement_requests,
-            flags,
-            options,
-            ohttp,
-            blocks,
-            relevance,
-        );
+        // Relevance is not stripped for tile ads.
+        let request_options = request_options.unwrap_or_default();
+
+        let result = self.request_ads(ad_placement_requests, request_options);
         result
             .inspect_err(|e| {
                 telemetry::record_client_error(ClientOperation::RequestAds, e);
@@ -516,33 +493,60 @@ impl AdsClientInner {
         self.client.shutdown_db();
     }
 
+    pub(crate) fn set_request_options(&self, new_options: AdsRequestOptionOverride) {
+        self.client.set_request_options(new_options);
+    }
+
     fn request_ads(
         &self,
         placements: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
-        relevance: AdRequestRelevance,
+        request_options: AdsRequestOptionOverride,
     ) -> Result<AdResponse, RequestAdsError> {
-        let context_id = if relevance.is_empty() {
-            Some(self.get_context_id()?)
-        } else {
-            None
-        };
-
-        let cache_policy = options.unwrap_or_default();
-        let (mut response, request_hash) = self.client.fetch_ads(
-            context_id,
-            flags,
-            placements,
-            cache_policy,
-            ohttp,
-            blocks,
-            relevance,
-        )?;
+        // Fetch context_id and pass it through.
+        // It may later be omitted in `fetch_ads` if a relevance scoring is also passed.
+        let context_id = self.get_context_id()?;
+        let (mut response, request_hash) =
+            self.client
+                .fetch_ads(context_id, request_options, placements)?;
         response.enrich_callbacks(&request_hash);
         Ok(response)
+    }
+}
+
+/// Common request options to MARS.
+/// If new fields are added, their defaults should be explicitly considered,
+/// and an explicit implementation should be created if needed.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct AdsRequestOptions {
+    pub flags: AdRequestFlags,
+    pub cache_policy: CachePolicy,
+    pub ohttp: bool,
+    pub blocks: Vec<String>,
+    pub relevance: AdRequestRelevance,
+}
+
+/// Client level reusable set options for requests.
+/// They allow overriding of any fields set in `AdsRequestOptions`.
+#[derive(Clone, Default, Debug)]
+pub struct AdsRequestOptionOverride {
+    pub flags: Option<AdRequestFlags>,
+    pub cache_policy: Option<CachePolicy>,
+    pub ohttp: Option<bool>,
+    pub blocks: Option<Vec<String>>,
+    pub relevance: Option<AdRequestRelevance>,
+}
+
+impl AdsRequestOptions {
+    pub fn apply(&mut self, patch: AdsRequestOptionOverride) -> &mut AdsRequestOptions {
+        *self = AdsRequestOptions {
+            flags: patch.flags.unwrap_or(self.flags.clone()),
+            cache_policy: patch.cache_policy.unwrap_or(self.cache_policy),
+            ohttp: patch.ohttp.unwrap_or(self.ohttp),
+            blocks: patch.blocks.unwrap_or(self.blocks.clone()),
+            relevance: patch.relevance.unwrap_or(self.relevance.clone()),
+        };
+
+        self
     }
 }
 
@@ -555,21 +559,25 @@ mod tests {
         mars::Environment,
         test_utils::{
             get_example_happy_image_response, get_example_happy_spoc_response,
-            get_example_happy_uatile_response, make_happy_placement_requests,
+            get_example_happy_uatile_response, make_happy_placement_requests, memory_http_cache,
         },
     };
 
+    use super::builder::AdsClientBuilder;
     use super::*;
+    #[cfg(feature = "stateful")]
+    use crate::test_utils::memory_ads_store;
+
+    fn test_client() -> AdsClient {
+        AdsClientBuilder::default()
+            .environment(Environment::Test)
+            .build()
+    }
 
     fn new_with_mars_client(client: MARSClient) -> AdsClient {
         let inner = Arc::new(AdsClientInner {
             #[cfg(feature = "stateful")]
-            ads_store: Arc::new(Some(
-                AdsStoreBuilder::new()
-                    .db_path(crate::IN_MEMORY_DB_PATH)
-                    .build()
-                    .expect("Simplest AdsStoreBuilder should be constructable"),
-            )),
+            ads_store: Arc::new(Some(memory_ads_store())),
             client,
             context_id_component: ContextIDComponent::new(
                 &Uuid::new_v4().to_string(),
@@ -612,16 +620,11 @@ mod tests {
             .with_body(serde_json::to_string(&expected_response.data).unwrap())
             .create();
 
-        let mars_client = MARSClient::new(Environment::Test, None, None);
+        let mars_client =
+            MARSClient::new(Environment::Test, None, None, AdsRequestOptions::default());
         let ads_client = new_with_mars_client(mars_client);
 
-        let result = ads_client.request_image_ads(
-            make_happy_placement_requests(),
-            AdRequestFlags::default(),
-            None,
-            false,
-            Default::default(),
-        );
+        let result = ads_client.request_image_ads(make_happy_placement_requests(), None);
         assert!(result.is_ok());
         m.assert();
     }
@@ -637,16 +640,11 @@ mod tests {
             .with_body(serde_json::to_string(&expected_response.data).unwrap())
             .create();
 
-        let mars_client = MARSClient::new(Environment::Test, None, None);
+        let mars_client =
+            MARSClient::new(Environment::Test, None, None, AdsRequestOptions::default());
         let ads_client = new_with_mars_client(mars_client);
 
-        let result = ads_client.request_spoc_ads(
-            make_happy_placement_requests(),
-            AdRequestFlags::default(),
-            None,
-            false,
-            Default::default(),
-        );
+        let result = ads_client.request_spoc_ads(make_happy_placement_requests(), None);
         assert!(result.is_ok());
         m.assert();
     }
@@ -662,17 +660,11 @@ mod tests {
             .with_body(serde_json::to_string(&expected_response.data).unwrap())
             .create();
 
-        let mars_client = MARSClient::new(Environment::Test, None, None);
+        let mars_client =
+            MARSClient::new(Environment::Test, None, None, AdsRequestOptions::default());
         let ads_client = new_with_mars_client(mars_client);
 
-        let result = ads_client.request_tile_ads(
-            make_happy_placement_requests(),
-            AdRequestFlags::default(),
-            None,
-            false,
-            Default::default(),
-            AdRequestRelevance::default(),
-        );
+        let result = ads_client.request_tile_ads(make_happy_placement_requests(), None);
         assert!(result.is_ok());
         m.assert();
     }
@@ -681,16 +673,7 @@ mod tests {
     fn test_context_id_is_sent_to_mars() {
         viaduct_dev::init_backend_dev();
 
-        let config = AdsClientConfig {
-            cache_config: None,
-            environment: Environment::Test,
-            #[cfg(feature = "stateful")]
-            store_config: None,
-            user_agent: None,
-            #[cfg(feature = "stateful")]
-            worker_config: None,
-        };
-        let client = AdsClient::new(config);
+        let client = test_client();
 
         // The client generates its own context id, so read it back first and
         // assert that exactly that value reaches the wire.
@@ -707,13 +690,7 @@ mod tests {
             .with_body(serde_json::to_string(&expected_response.data).unwrap())
             .create();
 
-        let result = client.request_image_ads(
-            make_happy_placement_requests(),
-            AdRequestFlags::default(),
-            None,
-            false,
-            Default::default(),
-        );
+        let result = client.request_image_ads(make_happy_placement_requests(), None);
         assert!(result.is_ok());
         m.assert();
     }
@@ -722,16 +699,7 @@ mod tests {
     fn test_context_id_is_not_sent_to_mars_when_relevance_is_set() {
         viaduct_dev::init_backend_dev();
 
-        let config = AdsClientConfig {
-            cache_config: None,
-            environment: Environment::Test,
-            #[cfg(feature = "stateful")]
-            store_config: None,
-            user_agent: None,
-            #[cfg(feature = "stateful")]
-            worker_config: None,
-        };
-        let client = AdsClient::new(config);
+        let client = test_client();
 
         // Matcher::Json compares the whole body, ignoring key order, so any
         // extra key such as context_id makes the request go unmatched.
@@ -750,11 +718,10 @@ mod tests {
 
         let result = client.request_tile_ads(
             make_happy_placement_requests(),
-            AdRequestFlags::default(),
-            None,
-            false,
-            Default::default(),
-            HashMap::from([("sports".to_string(), 0.8)]),
+            Some(AdsRequestOptionOverride {
+                relevance: HashMap::from([("sports".to_string(), 0.8)]).into(),
+                ..Default::default()
+            }),
         );
         assert!(result.is_ok());
         m.assert();
@@ -763,7 +730,8 @@ mod tests {
     #[test]
     fn test_record_impression_removes_cap_key() {
         viaduct_dev::init_backend_dev();
-        let mars_client = MARSClient::new(Environment::Test, None, None);
+        let mars_client =
+            MARSClient::new(Environment::Test, None, None, AdsRequestOptions::default());
         let ads_client = new_with_mars_client(mars_client);
 
         let base_url = mockito::server_url();
@@ -774,14 +742,14 @@ mod tests {
             .with_status(200)
             .create();
 
-        ads_client.record_impression(callback_url, false).unwrap();
+        ads_client.record_impression(callback_url, None).unwrap();
 
         mock.assert();
 
         let callback_url_with_cap_key =
             Url::parse(&format!("{}{}&cap_key=test", base_url, path_and_query)).unwrap();
         ads_client
-            .record_impression(callback_url_with_cap_key, false)
+            .record_impression(callback_url_with_cap_key, None)
             .unwrap();
 
         mock.expect(2).assert();
@@ -791,8 +759,13 @@ mod tests {
     #[ignore = "Cache invalidation temporarily disabled - will be re-enabled behind Nimbus experiment"]
     fn test_record_click_invalidates_cache() {
         viaduct_dev::init_backend_dev();
-        let cache = HttpCache::builder().build().unwrap();
-        let mars_client = MARSClient::new(Environment::Test, Some(cache), None);
+        let cache = memory_http_cache();
+        let mars_client = MARSClient::new(
+            Environment::Test,
+            Some(cache),
+            None,
+            AdsRequestOptions::default(),
+        );
         let ads_client = new_with_mars_client(mars_client);
 
         let response = get_example_happy_image_response();
@@ -805,13 +778,7 @@ mod tests {
             .create();
 
         let response = ads_client
-            .request_image_ads(
-                make_happy_placement_requests(),
-                AdRequestFlags::default(),
-                None,
-                false,
-                Default::default(),
-            )
+            .request_image_ads(make_happy_placement_requests(), None)
             .unwrap();
         let callback_url = response.values().next().unwrap().callbacks.click.clone();
 
@@ -820,29 +787,354 @@ mod tests {
             .create();
 
         ads_client
-            .request_image_ads(
-                make_happy_placement_requests(),
-                AdRequestFlags::default(),
-                None,
-                false,
-                Default::default(),
-            )
+            .request_image_ads(make_happy_placement_requests(), None)
             .unwrap();
 
-        ads_client.record_click(callback_url, false).unwrap();
+        ads_client.record_click(callback_url, None).unwrap();
 
         ads_client
             .request_ads(
                 make_happy_placement_requests(),
-                AdRequestFlags::default(),
-                Some(CachePolicy::default()),
-                false,
-                Default::default(),
-                AdRequestRelevance::default(),
+                AdsRequestOptionOverride::default(),
             )
             .unwrap();
 
         m1.assert();
         m2.assert();
+    }
+
+    /// Currently this only tests for `blocks` and `flags`.
+    /// Tests that `AdsRequestOptions` values are sent as expected:
+    /// 1. The client-set values are used if no per-request options are passed.
+    /// 2. Those values can be changed by a setting.
+    /// 3. Manual override per-request to new values is possible.
+    /// 4. Manual override 'negatively' (eg: removing blocks) is possible. (eg: the fields are not included in the request)
+    /// 5. Manual overriding on a per-field basis is possible in all such cases.
+    #[test]
+    fn test_default_settings_are_sent_to_mars() {
+        viaduct_dev::init_backend_dev();
+        let cache = memory_http_cache();
+        let mars_client = MARSClient::new(
+            Environment::Test,
+            Some(cache),
+            None,
+            AdsRequestOptions {
+                blocks: vec!["test_block_0".to_string()],
+                flags: HashMap::from_iter([("test_flag_0".to_owned(), true)]),
+                relevance: HashMap::from_iter([("sports".to_owned(), 0.8)]),
+                ..Default::default()
+            },
+        );
+
+        let client = new_with_mars_client(mars_client);
+        let context_id = client.get_context_id().unwrap();
+
+        // Closure to quickly generate mock mockito test with certain expected results.
+        let mockito_adder =
+            |blocks: Vec<String>, flags: HashMap<String, bool>, relevance: HashMap<String, f64>| {
+                // Matcher::Json compares the whole body, ignoring key order, so any
+                // extra key such as context_id makes the request go unmatched.
+                // This test will fail if any new fields that are not empty are added to the request.  This is intentional.
+                // Any new fields must be considered along side relevence scores.
+                let expected_response = get_example_happy_uatile_response();
+
+                let mut body = serde_json::json!({
+                    "placements": serde_json::to_value(make_happy_placement_requests()).unwrap()
+                });
+                if !blocks.is_empty() {
+                    body["blocks"] = blocks.into();
+                }
+                if !flags.is_empty() {
+                    body["flags"] = serde_json::to_value(flags).unwrap();
+                }
+                if !relevance.is_empty() {
+                    body["relevance"] = serde_json::to_value(relevance).unwrap();
+                } else {
+                    // If relevance is not passed, we need to pass context id (we expect one or the other).
+                    body["context_id"] = serde_json::to_value(context_id.clone()).unwrap();
+                }
+
+                let m: mockito::Mock = mockito::mock("POST", "/ads")
+                    .match_body(mockito::Matcher::Json(body))
+                    .with_status(200)
+                    .with_header("content-type", "application/json")
+                    .with_body(serde_json::to_string(&expected_response.data).unwrap())
+                    .create();
+                m
+            };
+
+        // Confirm default `test_block_0` from initialization is successfully passed.
+        // Expected default settings: `test_block_0`, `test_flag_0`, `sports`:0.8
+        let m = mockito_adder(
+            vec!["test_block_0".to_string()],
+            HashMap::from_iter([("test_flag_0".to_owned(), true)]),
+            HashMap::from_iter([("sports".to_owned(), 0.8)]),
+        );
+        let result = client.request_tile_ads(make_happy_placement_requests(), None);
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Sets default settings.
+        // Expected default settings: `test_block_1`, `test_flag_1`, `sports`:0.7
+        client.set_request_options(AdsRequestOptionOverride {
+            flags: Some(HashMap::from_iter([("test_flag_1".to_owned(), true)])),
+            blocks: Some(vec!["test_block_1".to_string()]),
+            relevance: Some(HashMap::from_iter([("sports".to_owned(), 0.7)])),
+            ..Default::default()
+        });
+        let m = mockito_adder(
+            vec!["test_block_1".to_string()],
+            HashMap::from_iter([("test_flag_1".to_owned(), true)]),
+            HashMap::from_iter([("sports".to_owned(), 0.7)]),
+        );
+        let result = client.request_tile_ads(make_happy_placement_requests(), None);
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Test again, but with only patching `blocks`` (non-passed fields should not change)
+        // Expected default settings: `test_block_2`, `test_flag_1`, `sports`:0.7
+        client.set_request_options(AdsRequestOptionOverride {
+            blocks: Some(vec!["test_block_2".to_string()]),
+            ..Default::default()
+        });
+        let m = mockito_adder(
+            vec!["test_block_2".to_string()],
+            HashMap::from_iter([("test_flag_1".to_owned(), true)]),
+            HashMap::from_iter([("sports".to_owned(), 0.7)]),
+        );
+        let result = client.request_tile_ads(make_happy_placement_requests(), None);
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Test again, but with manually overridden fields.
+        // Expected default settings: `test_block_2` (overridden to `test_block_3`), `test_flag_1` (overridden to `test_flag_3`), `sports`: 0.7 (overridden to `sports`: 0.6)
+        let m = mockito_adder(
+            vec!["test_block_3".to_string()],
+            HashMap::from_iter([("test_flag_3".to_owned(), true)]),
+            HashMap::from_iter([("sports".to_owned(), 0.6)]),
+        );
+        let result = client.request_tile_ads(
+            make_happy_placement_requests(),
+            Some(AdsRequestOptionOverride {
+                blocks: Some(vec!["test_block_3".to_string()]),
+                flags: Some(HashMap::from_iter([("test_flag_3".to_owned(), true)])),
+                relevance: Some(HashMap::from_iter([("sports".to_owned(), 0.6)])),
+                ..Default::default()
+            }),
+        );
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Test again, but with `blocks` overridden but `flags` and `relevance`` not overridden.
+        // `flags` will still have `test_flag_1` (the last *set* value- `test_flag_3` was an override).
+        // Expected default settings: `test_block_2` (overridden to `test_block_4`), `test_flag_1`, `sports`: 0.7
+        let m = mockito_adder(
+            vec!["test_block_4".to_string()],
+            HashMap::from_iter([("test_flag_1".to_owned(), true)]),
+            HashMap::from_iter([("sports".to_owned(), 0.7)]),
+        );
+        let result = client.request_tile_ads(
+            make_happy_placement_requests(),
+            Some(AdsRequestOptionOverride {
+                blocks: Some(vec!["test_block_4".to_string()]),
+                ..Default::default()
+            }),
+        );
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Manual 'removal' of passed fields over an existing default works, too.
+        // (eg: the fields are not included in the request by setting them to their empty, 'true default' values)
+        let m = mockito_adder(vec![], HashMap::new(), HashMap::new());
+        let result = client.request_tile_ads(
+            make_happy_placement_requests(),
+            Some(AdsRequestOptionOverride {
+                blocks: Some(vec![]),
+                flags: Some(HashMap::new()),
+                relevance: Some(HashMap::new()),
+                ..Default::default()
+            }),
+        );
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+    }
+
+    /// Checks ohttp setting for callback requests.
+    #[test]
+    fn test_default_ohttp_for_callback_requests_are_sent_to_mars() {
+        viaduct_dev::init_backend_dev();
+        let cache = memory_http_cache();
+        let mars_client = MARSClient::new(
+            Environment::Test,
+            Some(cache),
+            None,
+            AdsRequestOptions {
+                ohttp: true,
+                ..Default::default()
+            },
+        );
+
+        let client = new_with_mars_client(mars_client);
+
+        // Other tests exist for handling validity of OHTTP request.
+        // No channel is created, so the OHTTP requests will fail. This test is for whether `ohttp` is enabled.
+        // We only check whether the preflight was called, not whether the request succeeded or not.
+        let mock_preflight_builder: mockito::Mock = mockito::mock("GET", "/ads-preflight")
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(r#"{"geo_location": "US-CA", "normalized_ua": "Firefox/140.0"}"#);
+        let test_url = Url::parse(&mockito::server_url())
+            .unwrap()
+            .join("test")
+            .unwrap();
+
+        // Tests for each of record_click, record_impression, report_ad.
+        // Does not check for request success, only for whether prefetch is called.
+        let test_with = |ohttp: Option<bool>, hits: usize| {
+            let mock_preflight_builder_with_bounds = mock_preflight_builder
+                .clone()
+                .expect_at_most(hits)
+                .expect_at_least(hits);
+
+            let m_preflight = mock_preflight_builder_with_bounds.clone().create();
+            let _ = client.report_ad(test_url.clone(), ReportReason::Inappropriate, ohttp);
+            m_preflight.assert();
+            drop(m_preflight);
+            client.clear_cache().unwrap();
+
+            let m_preflight = mock_preflight_builder_with_bounds.clone().create();
+            let _ = client.record_click(test_url.clone(), ohttp);
+            m_preflight.assert();
+            drop(m_preflight);
+            client.clear_cache().unwrap();
+
+            let m_preflight = mock_preflight_builder_with_bounds.clone().create();
+            let _ = client.record_impression(test_url.clone(), ohttp);
+            m_preflight.assert();
+            drop(m_preflight);
+            client.clear_cache().unwrap();
+        };
+
+        // `ohttp` is set to 'true'.
+        test_with(None, 1);
+        test_with(Some(false), 0);
+
+        client.set_request_options(AdsRequestOptionOverride {
+            ohttp: Some(false),
+            ..Default::default()
+        });
+
+        // `ohttp` is set to 'false'.
+        test_with(None, 0);
+        test_with(Some(true), 1);
+    }
+
+    // Currently, relevance is only a desired field to be passed for tiles.
+    // We do not currently support passing this for images or spocs.
+    // As a result, we explicitly remove any passed relevance field by overriding them.
+    // Thus, no matter where relevance is set (either passed in or set as a default), it should not make it to the request stage.
+    #[test]
+    fn test_relevance_only_on_tile() {
+        viaduct_dev::init_backend_dev();
+        // `relevance` is passed here as a default setting, so that every result should include it.
+        let mars_client = MARSClient::new(
+            Environment::Test,
+            None,
+            None,
+            AdsRequestOptions {
+                relevance: HashMap::from_iter([("sports".to_owned(), 0.8)]),
+                ..Default::default()
+            },
+        );
+        let client = new_with_mars_client(mars_client);
+
+        let context_id = client.get_context_id().unwrap();
+
+        // In addition, we create a patch that would overwrite the default settings with a new relevance.
+        // That way, we are blocking relevance from getting through in both cases.
+        let relevance_patch = Some(AdsRequestOptionOverride {
+            relevance: Some(HashMap::from_iter([("sports".to_owned(), 0.8)])),
+            ..Default::default()
+        });
+
+        // Closure to quickly generate mock mockito test with certain expected results.
+        let mockito_adder = |relevance: HashMap<String, f64>, expected_response: AdResponse| {
+            let mut body = serde_json::json!({
+                "placements": serde_json::to_value(make_happy_placement_requests()).unwrap()
+            });
+            if !relevance.is_empty() {
+                body["relevance"] = serde_json::to_value(relevance).unwrap();
+            } else {
+                // If relevance is not passed, we need to pass context id (we expect one or the other).
+                body["context_id"] = serde_json::to_value(context_id.clone()).unwrap();
+            }
+
+            let m: mockito::Mock = mockito::mock("POST", "/ads")
+                .match_body(mockito::Matcher::Json(body))
+                .with_status(200)
+                .with_header("content-type", "application/json")
+                .with_body(serde_json::to_string(&expected_response.data).unwrap())
+                .create();
+            m
+        };
+
+        // Tiles call can successfully pass relevance
+        let m = mockito_adder(
+            HashMap::from_iter([("sports".to_owned(), 0.8)]),
+            get_example_happy_uatile_response(),
+        );
+        let result =
+            client.request_tile_ads(make_happy_placement_requests(), relevance_patch.clone());
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Images call does not pass relevance, when previously set.
+        let m = mockito_adder(HashMap::new(), get_example_happy_image_response());
+        let result = client.request_image_ads(make_happy_placement_requests(), None);
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Images call does not pass relevance, even if it's explicitly included.
+        let m = mockito_adder(HashMap::new(), get_example_happy_image_response());
+        let result =
+            client.request_image_ads(make_happy_placement_requests(), relevance_patch.clone());
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // Spocs call does not pass relevance, even if it's explicitly included.
+        let m = mockito_adder(HashMap::new(), get_example_happy_spoc_response());
+        let result =
+            client.request_spoc_ads(make_happy_placement_requests(), relevance_patch.clone());
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
+
+        // spocs_or_image call does not pass relevance, even if it's explicitly included.
+        let m = mockito_adder(HashMap::new(), get_example_happy_spoc_response());
+        let result = client
+            .request_spoc_or_image_ads(make_happy_placement_requests(), relevance_patch.clone());
+        assert!(result.is_ok());
+        m.assert();
+        drop(m);
+        client.clear_cache().unwrap();
     }
 }
