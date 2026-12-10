@@ -55,6 +55,10 @@
 - `nimbus-cli eval-jexl` will now report errors if it cannot launch the app instead of waiting for evaluation results. ([#7846](https://github.com/mozilla/application-services/pull/7846))
 - Nimbus can now localize feature values, so strings written as `$l10n` objects are replaced with the translation for the client's language (e.g. `fr` for `fr-CA`) from the experiment's `localizations`. A client is not enrolled, or is disqualified, when its language or a needed translation is missing. ([#7788](https://github.com/mozilla/application-services/pull/7788))
 
+### Remote Settings
+
+- When the `signatures` Cargo feature is enabled, content signature verification failures no longer fail the sync. The synced data is kept, a warning is logged and, when syncing through `RemoteSettingsService::sync()`, the error is reported in uptake telemetry. The previous reset-and-retry on verification failure has been removed. Since the `signatures` feature isn't enabled in any shipped build, this isn't a breaking change. ([#7858](https://github.com/mozilla/application-services/pull/7858))
+
 ### Viaduct
 
 - Added proxy support to the Rust (`reqwest`) backend used on iOS: `viaduct_init_backend_rust_with_proxy(proxy_url)` initializes the backend with an HTTP/HTTPS proxy, and `viaduct_backend_rust_set_proxy(proxy_url)` changes or removes it at runtime (e.g. when a VPN is toggled).
