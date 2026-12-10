@@ -1,5 +1,4 @@
 apply from: "$appServicesRootDir/build-scripts/component-common.gradle"
-apply from: "$publishDir/publish.gradle"
 
 ext {
     gleanNamespace = "mozilla.telemetry.glean"
@@ -13,19 +12,6 @@ android {
 
 dependencies {
     implementation libs.mozilla.glean
-
-    testImplementation libs.mozilla.glean.forUnitTests
 }
 
 ext.configureUniFFIBindgen("remote_settings")
-ext.dependsOnTheMegazord()
-ext.configurePublish(appServicesGroupId, project.name, project.ext.description)
-
-dependencies {
-    if (gradle.hasProperty("mozconfig")) {
-        testImplementation project(':components:concept-fetch')
-    } else {
-        testImplementation libs.mozilla.concept.fetch
-    }
-    testImplementation project(":viaduct")
-}

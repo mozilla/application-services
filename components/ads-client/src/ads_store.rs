@@ -72,7 +72,10 @@ fn open_db(db_path: &Path) -> Result<LazyDb<AdsStoreConnectionInitializer>, AdsS
     if db_path != memory {
         match open_connection(db_path) {
             Ok(db) => return Ok(db),
-            Err(e) => telemetry::record_ads_store_error(&AdsStoreError::from(e)),
+            Err(e) => {
+                error_support::report_error!("ads-client-open-ads-store-file", "{e}");
+                telemetry::record_ads_store_error(&AdsStoreError::from(e));
+            }
         }
     }
 
