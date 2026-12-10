@@ -24,8 +24,6 @@ use error::RequestAdsError;
 use sql_support::open_database;
 use std::collections::HashMap;
 use std::sync::Arc;
-#[cfg(feature = "stateful")]
-use std::time::Duration;
 use url::Url;
 use uuid::Uuid;
 
@@ -51,8 +49,6 @@ impl AdsClient {
     pub(crate) fn new(
         client: MARSClient,
         #[cfg(feature = "stateful")] ads_store: Option<AdsStore>,
-        // TODO: Reconsider this.
-        #[cfg(feature = "stateful")] worker_batch: Option<Duration>,
     ) -> Self {
         let inner = Arc::new(AdsClientInner::new(
             client,
@@ -61,7 +57,7 @@ impl AdsClient {
         ));
 
         #[cfg(feature = "stateful")]
-        let worker = worker::BackgroundWorker::new(inner.clone(), worker_batch);
+        let worker = worker::BackgroundWorker::new(inner.clone());
         AdsClient {
             inner,
             #[cfg(feature = "stateful")]
@@ -535,7 +531,7 @@ mod tests {
         AdsClient {
             inner: inner.clone(),
             #[cfg(feature = "stateful")]
-            worker: worker::BackgroundWorker::new(inner.clone(), None),
+            worker: worker::BackgroundWorker::new(inner.clone()),
         }
     }
 
