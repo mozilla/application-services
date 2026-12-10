@@ -15,7 +15,7 @@ use crate::{
     ads::{Ad, PlacementId},
     ads_store::AdsStore,
     client::error::BackgroundWorkerError,
-    mars::{error::FetchAdsError, MARSRequestOptions},
+    mars::error::FetchAdsError,
     worker::{self, BackgroundWorker, DispatchRequest},
     MozAdsPlacementRequestWithCount,
 };
@@ -24,6 +24,8 @@ use error::RequestAdsError;
 use sql_support::open_database;
 use std::collections::HashMap;
 use std::sync::Arc;
+#[cfg(feature = "stateful")]
+use std::time::Duration;
 use url::Url;
 use uuid::Uuid;
 
@@ -49,9 +51,9 @@ impl AdsClient {
     pub(crate) fn new(
         client: MARSClient,
         #[cfg(feature = "stateful")] ads_store: Option<AdsStore>,
+        // TODO: Reconsider this.
+        #[cfg(feature = "stateful")] worker_batch: Option<Duration>,
     ) -> Self {
-        #[cfg(feature = "stateful")]
-        let worker_config = client_config.worker_config.clone();
         let inner = Arc::new(AdsClientInner::new(
             client,
             #[cfg(feature = "stateful")]
@@ -59,8 +61,7 @@ impl AdsClient {
         ));
 
         #[cfg(feature = "stateful")]
-        let worker =
-            worker::BackgroundWorker::new(inner.clone(), worker_config.unwrap_or_default());
+        let worker = worker::BackgroundWorker::new(inner.clone(), worker_batch);
         AdsClient {
             inner,
             #[cfg(feature = "stateful")]
@@ -222,7 +223,7 @@ impl AdsClientInner {
             return None;
         };
 
-        ads_store.lookup(placement_id).unwrap_or_else(|_err| {
+        ads_store.lookup(placement_id).unwrap_or({
             // TODO: Telemetry should return an error here (eg: some internal sqlite error)
             None
         })
@@ -320,18 +321,10 @@ impl AdsClientInner {
     pub(crate) fn prefetch_ads_request(
         &self,
         ad_placement_requests: Vec<AdPlacementRequest>,
-        mars_options: MARSRequestOptions,
-        relevance: AdRequestRelevance,
+        request_options: AdsRequestOptionOverride,
     ) -> Result<(), RequestAdsError> {
         let response = self
-            .request_ads(
-                ad_placement_requests,
-                mars_options.flags,
-                Some(mars_options.cache_policy),
-                mars_options.ohttp,
-                mars_options.blocks,
-                relevance,
-            )
+            .request_ads(ad_placement_requests, request_options)
             .inspect_err(|e| {
                 telemetry::record_client_error(ClientOperation::RequestAds, e);
             })?;
@@ -341,52 +334,7 @@ impl AdsClientInner {
         let ads = response
             .data
             .into_iter()
-            .map(|(k, v)| (k.into(), v.into()))
-            .collect();
-
-        // Stores the ads in the ad store.
-        // TODO: All synchronous ad requests will need to work this way- prefetch, get from the store.
-        self.store_ads(ads)?;
-
-        Ok(())
-    }
-
-    /// Ad fetching function designed to be run in the background.
-    /// It can fetch and store ads of any type (handled with `Ad` enum), storing them
-    /// in client's AdStore structure (to be fetched later, by a different function).
-    #[cfg(feature = "stateful")]
-    pub(crate) fn prefetch_ads_request(
-        &self,
-        ad_placement_requests: Vec<AdPlacementRequest>,
-        flags: AdRequestFlags,
-        options: Option<CachePolicy>,
-        ohttp: bool,
-        blocks: Vec<String>,
-    ) -> Result<HashMap<String, AdImage>, RequestAdsError> {
-        // Strip relevance. Explicitly set to empty by using Some().
-        // Only tiles requests, or generic requests (which may include tiles), can include relevance.
-        let mut request_options = request_options.unwrap_or_default();
-        request_options.relevance = Some(HashMap::new());
-
-        let response = self
-            .request_ads(
-                ad_placement_requests,
-                mars_options.flags,
-                Some(mars_options.cache_policy),
-                mars_options.ohttp,
-                mars_options.blocks,
-                relevance,
-            )
-            .inspect_err(|e| {
-                telemetry::record_client_error(ClientOperation::RequestAds, e);
-            })?;
-        telemetry::record_client_operation(ClientOperation::RequestAds);
-
-        // Extract ads, and convert the raw Strings into PlacementIds.
-        let ads = response
-            .data
-            .into_iter()
-            .map(|(k, v)| (k.into(), v.into()))
+            .map(|(k, v)| (k.into(), v))
             .collect();
 
         // Stores the ads in the ad store.
@@ -553,8 +501,6 @@ impl AdsRequestOptions {
 #[cfg(test)]
 mod tests {
 
-    #[cfg(feature = "stateful")]
-    use crate::{ads_store::builder::AdsStoreBuilder, client::config::WorkerConfig};
     use crate::{
         mars::Environment,
         test_utils::{
@@ -589,7 +535,7 @@ mod tests {
         AdsClient {
             inner: inner.clone(),
             #[cfg(feature = "stateful")]
-            worker: worker::BackgroundWorker::new(inner.clone(), WorkerConfig::default()),
+            worker: worker::BackgroundWorker::new(inner.clone(), None),
         }
     }
 

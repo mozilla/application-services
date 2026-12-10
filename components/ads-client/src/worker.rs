@@ -6,14 +6,10 @@ use url::Url;
 
 use crate::{
     client::{
-        config::WorkerConfig,
         error::{BackgroundWorkerError, ComponentError},
         AdsClientInner,
     },
-    mars::{
-        ad_request::{AdPlacementRequest, AdRequestRelevance},
-        MARSRequestOptions, ReportReason,
-    },
+    mars::{ad_request::AdPlacementRequest, ReportReason},
     request::RequestQueue,
 };
 use std::{collections::HashSet, sync::Arc, thread::JoinHandle, time::Duration};
@@ -35,10 +31,11 @@ pub struct BackgroundWorker {
 impl BackgroundWorker {
     // Create a new worker to handle fire-and-forget requests.
     // `worker_batch`: Batch interval, defaulting to `ADS_CLIENT_WORKER_SLEEP_LENGTH_DEFAULT ms`.
-    pub fn new(inner_client: Arc<AdsClientInner>, worker_config: WorkerConfig) -> BackgroundWorker {
-        let worker_batch = worker_config
-            .worker_batch
-            .unwrap_or(ADS_CLIENT_WORKER_SLEEP_LENGTH_DEFAULT);
+    pub fn new(
+        inner_client: Arc<AdsClientInner>,
+        worker_batch: Option<Duration>,
+    ) -> BackgroundWorker {
+        let worker_batch = worker_batch.unwrap_or(ADS_CLIENT_WORKER_SLEEP_LENGTH_DEFAULT);
         let request_queue = RequestQueue::new();
         let worker_request_queue = request_queue.clone();
 
@@ -130,18 +127,19 @@ impl DispatchRequest {
             // These need to be passed when the request options refactor is merged.
             // This includes the `ohttp=false` flags, as well as `MARSRequestOptions::default()` in `prefetch_ads` below!
             // The same is true for relevance: `AdsRequestRelevance::new()`
-            DispatchRequest::RecordClick { url } => ads_client_inner.record_click(url, false)?,
+            DispatchRequest::RecordClick { url } => {
+                ads_client_inner.record_click(url, Some(false))?
+            }
             DispatchRequest::ReportAd { url, reason } => {
-                ads_client_inner.report_ad(url, reason, false)?
+                ads_client_inner.report_ad(url, reason, Some(false))?
             }
             DispatchRequest::RecordImpression { url } => {
-                ads_client_inner.record_impression(url, false)?
+                ads_client_inner.record_impression(url, Some(false))?
             }
             DispatchRequest::RequestAds { ad_requests } => {
                 ads_client_inner.prefetch_ads_request(
                     ad_requests.into_iter().collect(),
-                    MARSRequestOptions::default(),
-                    AdRequestRelevance::new(),
+                    crate::client::AdsRequestOptionOverride::default(),
                 )?;
             }
         }

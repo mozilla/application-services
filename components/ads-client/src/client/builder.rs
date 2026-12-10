@@ -37,6 +37,8 @@ pub(crate) struct AdsClientBuilder {
     environment: Option<Environment>,
     #[cfg(feature = "stateful")]
     store_db_path: Option<String>,
+    #[cfg(feature = "stateful")]
+    worker_batch: Option<Duration>,
     user_agent: Option<NonEmptyString>,
     pub(crate) request_options: AdsRequestOptions,
 }
@@ -73,6 +75,8 @@ impl AdsClientBuilder {
             client,
             #[cfg(feature = "stateful")]
             ads_store,
+            #[cfg(feature = "stateful")]
+            self.worker_batch,
         )
     }
 
@@ -99,6 +103,12 @@ impl AdsClientBuilder {
     #[cfg(feature = "stateful")]
     pub(crate) fn store_db_path(&mut self, db_path: String) -> &mut Self {
         self.store_db_path = Some(db_path);
+        self
+    }
+
+    #[cfg(feature = "stateful")]
+    pub(crate) fn worker_batch(&mut self, worker_batch: Duration) -> &mut Self {
+        self.worker_batch = Some(worker_batch);
         self
     }
 

@@ -191,6 +191,13 @@ impl MozAdsClientBuilder {
         self.0.lock().builder.store_db_path(store_config.db_path);
         self
     }
+    /// The background worker's batch duration.
+    /// This marks how long to wait after a request is received to allow for accumulation of requests.
+    #[cfg(feature = "stateful")]
+    pub fn worker_batch(self: Arc<Self>, worker_batch: Duration) -> Arc<Self> {
+        self.0.lock().builder.worker_batch(worker_batch);
+        self
+    }
 }
 
 impl MozAdsClientBuilder {

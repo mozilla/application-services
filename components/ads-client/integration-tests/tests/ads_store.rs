@@ -49,15 +49,7 @@ fn test_bad_path_opens_memory_db() {
     let memory =
         AdsStore::new(":memory:", ByteSize::mib(1)).expect("Should be able to build a memory db");
     assert!(
-        empty_path.is_err(),
-        "An empty string for a path should result in an error (because of validation step)"
+        memory.is_memory().unwrap(),
+        "`:memory:` should result in a memory-based sqlite database"
     );
-
-    let no_path = AdsStoreBuilder::new()
-        .build()
-        .expect("Should be able to build a memory db");
-    assert!(
-        no_path.is_memory().unwrap(),
-        "`builder` without `database` should result in a memory-based sqlite database"
-    )
 }

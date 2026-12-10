@@ -14,7 +14,7 @@ use crate::{
 };
 use rusqlite::OpenFlags;
 use sql_support::{open_database, LazyDb};
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AdsStoreError {
@@ -63,9 +63,7 @@ impl AdsStore {
     }
 
     pub fn store_ads(&self, ads: HashMap<PlacementId, Vec<Ad>>) -> Result<(), FetchAdsError> {
-        for (placement_id, ad) in ads {
-            self.holder.store_ad(&placement_id, &ad)?;
-        }
+        self.holder.store_batch_ads(&ads)?;
         Ok(())
     }
 
