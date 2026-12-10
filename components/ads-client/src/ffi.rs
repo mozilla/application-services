@@ -128,24 +128,7 @@ impl MozAdsClientBuilder {
         if let Some(callback) = inner.telemetry.take() {
             telemetry::install(callback);
         }
-        let client_config = AdsClientConfig {
-            cache_config: inner.cache_config.clone().map(Into::into),
-            environment: inner.environment.clone().unwrap_or_default().into(),
-            #[cfg(feature = "stateful")]
-            store_config: inner.store_config.clone().map(Into::into),
-            user_agent: inner.user_agent.clone(),
-            // TODO: When FFI layer is enabled for stateful client, pass in the config here.
-            #[cfg(feature = "stateful")]
-            worker_config: None,
-        };
 
-        let client = AdsClient::new(client_config);
-        let inner = Arc::new(client);
-        MozAdsClient { inner }
-    }
-
-    /// Enables the HTTP cache with this configuration. Without it, nothing is
-    /// cached.
         MozAdsClient {
             inner: Arc::new(inner.builder.build()),
         }

@@ -9,8 +9,8 @@ use crate::{
     ads::{Ad, PlacementId},
     ads_store::{connection_initializer::AdsStoreConnectionInitializer, store::AdsStoreHolder},
     bytesize::ByteSize,
-    telemetry, IN_MEMORY_DB_PATH,
     mars::error::FetchAdsError,
+    telemetry, IN_MEMORY_DB_PATH,
 };
 use rusqlite::OpenFlags;
 use sql_support::{open_database, LazyDb};

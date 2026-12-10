@@ -595,16 +595,7 @@ mod tests {
 
     #[test]
     fn test_get_context_id() {
-        let config = AdsClientConfig {
-            cache_config: None,
-            environment: Environment::Test,
-            #[cfg(feature = "stateful")]
-            store_config: None,
-            user_agent: None,
-            #[cfg(feature = "stateful")]
-            worker_config: None,
-        };
-        let client = AdsClient::new(config);
+        let client = test_client();
         let context_id = client.get_context_id().unwrap();
         assert!(!context_id.is_empty());
     }
