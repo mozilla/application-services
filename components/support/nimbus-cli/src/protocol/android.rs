@@ -10,7 +10,13 @@ use anyhow::{Result, bail};
 use termcolor::{ColorChoice, StandardStream};
 
 use crate::cmd::write_prompt;
-use crate::protocol::StartAppProtocol;
+use crate::protocol::{LaunchAction, LaunchProtocol};
+
+#[cfg(target_os = "windows")]
+const ADB: &str = "adb.exe";
+
+#[cfg(not(target_os = "windows"))]
+const ADB: &str = "adb";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AndroidApp {
@@ -19,17 +25,10 @@ pub struct AndroidApp {
 }
 
 impl AndroidApp {
-    pub fn build_launch_cmd(&self, protocol: StartAppProtocol) -> Result<Command> {
+    pub fn build_launch_cmd(&self, protocol: LaunchProtocol) -> Result<Command> {
         let mut args = Vec::<Cow<str>>::new();
 
-        let StartAppProtocol {
-            reset_db,
-            experiments,
-            log_state,
-            jexl_expression,
-        } = protocol;
-
-        if log_state || experiments.is_some() || reset_db || jexl_expression.is_some() {
+        if protocol.has_actions() {
             args.extend(["am", "broadcast"].map(Into::into));
             args.extend([
                 "-p".into(),
@@ -42,25 +41,30 @@ impl AndroidApp {
             ]);
             args.extend(["--esn", "nimbus-cli", "--ei", "version", "1"].map(Into::into));
 
-            if reset_db {
+            if protocol.reset_db {
                 args.extend(["--ez", "reset-db", "true"].map(Into::into));
             }
 
-            if log_state {
+            if protocol.log_state {
                 args.extend(["--ez", "log-state", "true"].map(Into::into));
             }
 
-            if let Some(s) = experiments {
-                let escaped_json = format!("'{}'", s.to_string().replace('\'', "&apos;"));
-                args.extend(["--es", "experiments"].map(Into::into));
-                args.push(escaped_json.into());
-            }
+            match protocol.action {
+                Some(LaunchAction::SetExperiments(experiments)) => {
+                    let escaped_json =
+                        format!("'{}'", experiments.to_string().replace('\'', "&apos;"));
+                    args.extend(["--es", "experiments"].map(Into::into));
+                    args.push(escaped_json.into());
+                }
 
-            if let Some(expr) = jexl_expression {
-                let escaped = format!("'{}'", expr.replace('\'', "&apos;"));
-                args.extend(["--es", "eval-jexl"].map(Into::into));
-                args.push(escaped.into());
-            };
+                Some(LaunchAction::EvalJexl(expr)) => {
+                    let escaped = format!("'{}'", expr.replace('\'', "&apos;"));
+                    args.extend(["--es", "eval-jexl"].map(Into::into));
+                    args.push(escaped.into());
+                }
+
+                None => {}
+            }
         } else {
             args.extend(["am", "start"].map(Into::into));
             args.push("-n".into());
@@ -157,12 +161,6 @@ impl AndroidApp {
     }
 
     fn adb(&self) -> Command {
-        #[cfg(target_os = "windows")]
-        const ADB: &str = "adb.exe";
-
-        #[cfg(not(target_os = "windows"))]
-        const ADB: &str = "adb";
-
         let adb = std::env::var("ADB_PATH").unwrap_or_else(|_| ADB.into());
 
         let mut cmd = Command::new(adb);
@@ -185,7 +183,7 @@ mod test {
     #[cfg(not(target_os = "windows"))]
     const ADB: &str = "adb";
 
-    fn assert_android_command(protocol: StartAppProtocol, expected_args: &[&str]) -> Result<()> {
+    fn assert_android_command(protocol: LaunchProtocol, expected_args: &[&str]) -> Result<()> {
         let app = AndroidApp {
             package_name: PACKAGE_NAME.into(),
             device_id: None,
@@ -220,7 +218,7 @@ mod test {
     #[test]
     fn test_android_commands() -> Result<()> {
         assert_android_command(
-            StartAppProtocol::default(),
+            LaunchProtocol::default(),
             &[
                 "am",
                 "start",
@@ -234,10 +232,7 @@ mod test {
         )?;
 
         assert_android_command(
-            StartAppProtocol {
-                reset_db: true,
-                ..Default::default()
-            },
+            LaunchProtocol::default().resetting_db(true),
             &[
                 "am",
                 "broadcast",
@@ -259,10 +254,7 @@ mod test {
         )?;
 
         assert_android_command(
-            StartAppProtocol {
-                log_state: true,
-                ..Default::default()
-            },
+            LaunchProtocol::default().logging_state(true),
             &[
                 "am",
                 "broadcast",
@@ -284,10 +276,7 @@ mod test {
         )?;
 
         assert_android_command(
-            StartAppProtocol {
-                jexl_expression: Some("true"),
-                ..Default::default()
-            },
+            LaunchProtocol::evaluating_jexl("true"),
             &[
                 "am",
                 "broadcast",
@@ -309,10 +298,7 @@ mod test {
         )?;
 
         assert_android_command(
-            StartAppProtocol {
-                jexl_expression: Some("'true'"),
-                ..Default::default()
-            },
+            LaunchProtocol::evaluating_jexl("'true'"),
             &[
                 "am",
                 "broadcast",
@@ -334,10 +320,7 @@ mod test {
         )?;
 
         assert_android_command(
-            StartAppProtocol {
-                experiments: Some(&empty_experiments()),
-                ..Default::default()
-            },
+            LaunchProtocol::setting_experiments(&empty_experiments()),
             &[
                 "am",
                 "broadcast",
@@ -359,10 +342,7 @@ mod test {
         )?;
 
         assert_android_command(
-            StartAppProtocol {
-                experiments: Some(&experiments()),
-                ..Default::default()
-            },
+            LaunchProtocol::setting_experiments(&experiments()),
             &[
                 "am",
                 "broadcast",
@@ -384,11 +364,9 @@ mod test {
         )?;
 
         assert_android_command(
-            StartAppProtocol {
-                reset_db: true,
-                log_state: true,
-                ..Default::default()
-            },
+            LaunchProtocol::default()
+                .resetting_db(true)
+                .logging_state(true),
             &[
                 "am",
                 "broadcast",
@@ -413,12 +391,9 @@ mod test {
         )?;
 
         assert_android_command(
-            StartAppProtocol {
-                reset_db: true,
-                log_state: true,
-                experiments: Some(&empty_experiments()),
-                ..Default::default()
-            },
+            LaunchProtocol::setting_experiments(&empty_experiments())
+                .resetting_db(true)
+                .logging_state(true),
             &[
                 "am",
                 "broadcast",

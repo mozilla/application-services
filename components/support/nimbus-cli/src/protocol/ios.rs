@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use termcolor::{ColorChoice, StandardStream};
 
 use crate::cmd::{write_info, write_prompt};
-use crate::protocol::StartAppProtocol;
+use crate::protocol::{LaunchAction, LaunchProtocol};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IosApp {
@@ -19,38 +19,35 @@ pub struct IosApp {
 }
 
 impl IosApp {
-    pub fn build_launch_cmd(&self, protocol: StartAppProtocol) -> Result<Command> {
+    pub fn build_launch_cmd(&self, protocol: LaunchProtocol) -> Result<Command> {
         let mut args: Vec<Cow<str>> = ["simctl", "launch", &self.device_id, &self.app_id]
             .map(Cow::Borrowed)
             .into();
 
-        let StartAppProtocol {
-            reset_db,
-            experiments,
-            log_state,
-            jexl_expression,
-        } = protocol;
-
-        if log_state || experiments.is_some() || reset_db || jexl_expression.is_some() {
+        if protocol.has_actions() {
             args.extend(["--", "--nimbus-cli", "--version", "1"].map(Into::into));
 
-            if reset_db {
+            if protocol.reset_db {
                 args.push("--reset-db".into());
             }
 
-            if log_state {
+            if protocol.log_state {
                 args.push("--log-state".into());
             }
 
-            if let Some(s) = experiments {
-                args.push("--experiments".into());
-                args.push(s.to_string().replace('\'', "&apos;").into());
-            }
+            match protocol.action {
+                Some(LaunchAction::SetExperiments(experiments)) => {
+                    args.push("--experiments".into());
+                    args.push(experiments.to_string().replace('\'', "&apos;").into());
+                }
 
-            if let Some(expr) = jexl_expression {
-                let escaped = expr.replace('\'', "&apos;");
-                args.push("--eval-jexl".into());
-                args.push(escaped.into());
+                Some(LaunchAction::EvalJexl(jexl_expression)) => {
+                    let escaped = jexl_expression.replace('\'', "&apos;");
+                    args.push("--eval-jexl".into());
+                    args.push(escaped.into());
+                }
+
+                None => {}
             }
         }
 
@@ -199,7 +196,7 @@ mod test {
     use super::*;
     use crate::protocol::helpers::*;
 
-    fn assert_ios_command(protocol: StartAppProtocol, expected_args: &[&str]) -> Result<()> {
+    fn assert_ios_command(protocol: LaunchProtocol, expected_args: &[&str]) -> Result<()> {
         let app = IosApp {
             app_id: PACKAGE_NAME.into(),
             device_id: DEVICE_ID.into(),
@@ -214,15 +211,12 @@ mod test {
     #[test]
     fn test_ios_commands() -> Result<()> {
         assert_ios_command(
-            StartAppProtocol::default(),
+            LaunchProtocol::default(),
             &["simctl", "launch", DEVICE_ID, PACKAGE_NAME],
         )?;
 
         assert_ios_command(
-            StartAppProtocol {
-                reset_db: true,
-                ..Default::default()
-            },
+            LaunchProtocol::default().resetting_db(true),
             &[
                 "simctl",
                 "launch",
@@ -237,10 +231,7 @@ mod test {
         )?;
 
         assert_ios_command(
-            StartAppProtocol {
-                log_state: true,
-                ..Default::default()
-            },
+            LaunchProtocol::default().logging_state(true),
             &[
                 "simctl",
                 "launch",
@@ -255,10 +246,7 @@ mod test {
         )?;
 
         assert_ios_command(
-            StartAppProtocol {
-                jexl_expression: Some("true"),
-                ..Default::default()
-            },
+            LaunchProtocol::evaluating_jexl("true"),
             &[
                 "simctl",
                 "launch",
@@ -274,10 +262,7 @@ mod test {
         )?;
 
         assert_ios_command(
-            StartAppProtocol {
-                jexl_expression: Some("'true'"),
-                ..Default::default()
-            },
+            LaunchProtocol::evaluating_jexl("'true'"),
             &[
                 "simctl",
                 "launch",
@@ -293,10 +278,7 @@ mod test {
         )?;
 
         assert_ios_command(
-            StartAppProtocol {
-                experiments: Some(&empty_experiments()),
-                ..Default::default()
-            },
+            LaunchProtocol::setting_experiments(&empty_experiments()),
             &[
                 "simctl",
                 "launch",
@@ -312,10 +294,7 @@ mod test {
         )?;
 
         assert_ios_command(
-            StartAppProtocol {
-                experiments: Some(&experiments()),
-                ..Default::default()
-            },
+            LaunchProtocol::setting_experiments(&experiments()),
             &[
                 "simctl",
                 "launch",
@@ -331,11 +310,9 @@ mod test {
         )?;
 
         assert_ios_command(
-            StartAppProtocol {
-                reset_db: true,
-                log_state: true,
-                ..Default::default()
-            },
+            LaunchProtocol::default()
+                .resetting_db(true)
+                .logging_state(true),
             &[
                 "simctl",
                 "launch",
@@ -351,12 +328,9 @@ mod test {
         )?;
 
         assert_ios_command(
-            StartAppProtocol {
-                reset_db: true,
-                log_state: true,
-                experiments: Some(&empty_experiments()),
-                ..Default::default()
-            },
+            LaunchProtocol::setting_experiments(&empty_experiments())
+                .resetting_db(true)
+                .logging_state(true),
             &[
                 "simctl",
                 "launch",
