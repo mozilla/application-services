@@ -19,6 +19,14 @@
 - The `start-server` subcommand has been removed from nimbus-cli. ([#7826](https://github.com/mozilla/application-services/pull/7826))
 - Deeplink support has been removed from nimbus-cli. ([#7828](https://github.com/mozilla/application-services/pull/7828))
 - The `--passthrough` flag has been removed from nimbus-cli. ([#7847](https://github.com/mozilla/application-services/pull/7847))
+- nimbus-cli no longer supports Firefox for iOS versions prior to 106. ([#TODO](https://github.com/mozilla/application-services/pull/TODO))
+- nimbus-cli no longer supports Fenix versions prior to 126. ([#TODO](https://github.com/mozilla/application-services/pull/TODO))
+
+## ✨ What's New ✨
+
+### Nimbus
+
+- nimbus-cli now supports physical iOS devices. This support is limited to arm64 macOS and requires XCode 27+. ([#7854](https://github.com/mozilla/application-services/pull/7854))
 
 ## ✨ What's Changed ✨
 
@@ -46,6 +54,10 @@
 
 - `nimbus-cli eval-jexl` will now report errors if it cannot launch the app instead of waiting for evaluation results. ([#7846](https://github.com/mozilla/application-services/pull/7846))
 - Nimbus can now localize feature values, so strings written as `$l10n` objects are replaced with the translation for the client's language (e.g. `fr` for `fr-CA`) from the experiment's `localizations`. A client is not enrolled, or is disqualified, when its language or a needed translation is missing. ([#7788](https://github.com/mozilla/application-services/pull/7788))
+
+### Remote Settings
+
+- When the `signatures` Cargo feature is enabled, content signature verification failures no longer fail the sync. The synced data is kept, a warning is logged and, when syncing through `RemoteSettingsService::sync()`, the error is reported in uptake telemetry. The previous reset-and-retry on verification failure has been removed. Since the `signatures` feature isn't enabled in any shipped build, this isn't a breaking change. ([#7858](https://github.com/mozilla/application-services/pull/7858))
 
 ### Viaduct
 
