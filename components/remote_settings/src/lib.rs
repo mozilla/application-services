@@ -22,7 +22,7 @@ mod macros;
 
 #[cfg(feature = "glean-sym")]
 mod glean_metrics {
-    include!(concat!(env!("OUT_DIR"), "/glean_metrics.rs"));
+    pub use metrics_support::remote_settings;
 }
 
 pub use client::{Attachment, RemoteSettingsRecord, RsJsonObject};
