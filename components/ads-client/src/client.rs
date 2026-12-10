@@ -11,6 +11,8 @@ use crate::mars::error::{RecordClickError, RecordImpressionError, ReportAdError}
 use crate::mars::{MARSClient, ReportReason};
 use crate::telemetry::{self, ClientOperation};
 #[cfg(feature = "stateful")]
+use crate::worker::DispatchRequestType;
+#[cfg(feature = "stateful")]
 use crate::{
     ads::{Ad, PlacementId},
     ads_store::AdsStore,
@@ -152,9 +154,12 @@ impl AdsClient {
         &self,
         ad_requests: Vec<MozAdsPlacementRequestWithCount>,
     ) -> Result<(), BackgroundWorkerError> {
-        self.worker.dispatch(DispatchRequest::RequestAds {
-            ad_requests: ad_requests.into_iter().map(|x| (&x).into()).collect(),
-        })?;
+        self.worker.dispatch(DispatchRequest::new(
+            DispatchRequestType::RequestAds {
+                ad_requests: ad_requests.into_iter().map(|x| (&x).into()).collect(),
+            },
+            None,
+        ))?;
         Ok(())
     }
 
@@ -471,7 +476,7 @@ pub struct AdsRequestOptions {
 
 /// Client level reusable set options for requests.
 /// They allow overriding of any fields set in `AdsRequestOptions`.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct AdsRequestOptionOverride {
     pub flags: Option<AdRequestFlags>,
     pub cache_policy: Option<CachePolicy>,

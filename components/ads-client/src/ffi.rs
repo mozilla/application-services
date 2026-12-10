@@ -128,7 +128,6 @@ impl MozAdsClientBuilder {
         if let Some(callback) = inner.telemetry.take() {
             telemetry::install(callback);
         }
-
         MozAdsClient {
             inner: Arc::new(inner.builder.build()),
         }
