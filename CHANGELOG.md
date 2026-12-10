@@ -20,6 +20,12 @@
 - Deeplink support has been removed from nimbus-cli. ([#7828](https://github.com/mozilla/application-services/pull/7828))
 - The `--passthrough` flag has been removed from nimbus-cli. ([#7847](https://github.com/mozilla/application-services/pull/7847))
 
+## ✨ What's New ✨
+
+### Nimbus
+
+- nimbus-cli now supports physical iOS devices. This support is limited to arm64 macOS and requires XCode 27+. ([#7854](https://github.com/mozilla/application-services/pull/7854))
+
 ## ✨ What's Changed ✨
 
 ### Ads-Client

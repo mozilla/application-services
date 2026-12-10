@@ -41,9 +41,28 @@ impl IosApp {
     }
 
     pub fn build_launch_cmd(&self, protocol: LaunchProtocol) -> Result<Command> {
-        let mut args: Vec<Cow<str>> = ["simctl", "launch", &self.device_id, &self.app_id]
-            .map(Cow::Borrowed)
-            .into();
+        let mut args = Vec::<Cow<str>>::new();
+
+        match self.get_device_kind()? {
+            DeviceKind::Simulator => {
+                args.extend(["simctl", "launch", &self.device_id, &self.app_id].map(Into::into));
+            }
+
+            DeviceKind::Physical => {
+                args.extend(
+                    [
+                        "devicectl",
+                        "device",
+                        "process",
+                        "launch",
+                        "--device",
+                        &self.device_id,
+                        &self.app_id,
+                    ]
+                    .map(Into::into),
+                );
+            }
+        }
 
         if protocol.has_actions() {
             args.extend(["--", "--nimbus-cli", "--version", "1"].map(Into::into));
@@ -63,6 +82,8 @@ impl IosApp {
                 }
 
                 Some(LaunchAction::EvalJexl(jexl_expression)) => {
+                    assert_eq!(self.get_device_kind()?, DeviceKind::Simulator);
+
                     let escaped = jexl_expression.replace('\'', "&apos;");
                     args.push("--eval-jexl".into());
                     args.push(escaped.into());
@@ -82,12 +103,16 @@ impl IosApp {
     }
 
     pub fn kill(&self) -> Result<bool> {
-        self.require_simulator("open")?;
+        match self.get_device_kind()? {
+            DeviceKind::Simulator => {
+                let _ = Self::xcrun()
+                    .args(["simctl", "terminate", &self.device_id, &self.app_id])
+                    .output()?;
+                Ok(true)
+            }
 
-        let _ = Self::xcrun()
-            .args(["simctl", "terminate", &self.device_id, &self.app_id])
-            .output()?;
-        Ok(true)
+            DeviceKind::Physical => devicectl::kill(self).map(|_| true),
+        }
     }
 
     pub fn reset_app(&self) -> Result<bool> {
