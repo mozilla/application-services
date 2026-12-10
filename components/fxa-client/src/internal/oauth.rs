@@ -289,7 +289,7 @@ impl FirefoxAccount {
         }
 
         debug!("oauth flow final set of requested scopes now {scopes:?}");
-        self.oauth_flow(url, scopes, &agreement::ECDH_P256)
+        self.oauth_flow(url, scopes, &agreement::ECDH_P384)
     }
 
     /// Fetch an OAuth code for a particular client using a session token from the account state.
@@ -849,7 +849,10 @@ mod tests {
         assert_eq!(params["code_challenge_method"], "S256");
         assert_eq!(params["code_challenge"].len(), 43);
         assert_eq!(params["access_type"], "offline");
-        assert_eq!(params["keys_jwk"].len(), 168);
+        let jwk: serde_json::Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(&params["keys_jwk"]).unwrap()).unwrap();
+        assert_eq!(jwk["crv"], "P-384");
+        assert_eq!(params["keys_jwk"].len(), 224);
         assert_eq!(params["redirect_uri"], "https://foo.bar");
     }
 

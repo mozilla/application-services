@@ -36,6 +36,8 @@
 * When pairing, the `keys_jwk` key pair now uses the strongest curve that the pairing authority
   lists in the QR code's `keys_crvs` fragment parameter (P-384 or P-256). Authorities that don't
   send `keys_crvs` get P-256, as before.
+* Sign-in (`begin_oauth_flow`) now uses a P-384 key pair for `keys_jwk`. This needs the FxA
+  server to accept P-384 keys.
 
 ### Nimbus
 
