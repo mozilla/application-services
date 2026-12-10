@@ -2,10 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-mod android;
+pub mod android;
+mod devicectl;
 #[cfg(test)]
 mod helpers;
-mod ios;
+pub mod ios;
 
 use serde_json::Value;
 
@@ -71,7 +72,5 @@ impl<'a> LaunchProtocol<'a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LaunchableApp {
     Android(AndroidApp),
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Ios(IosApp),
 }
