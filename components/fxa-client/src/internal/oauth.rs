@@ -18,7 +18,7 @@ pub use access_token::AccessTokenInfo;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use jwcrypto::{EncryptionAlgorithm, EncryptionParameters};
 use rate_limiter::RateLimiter;
-use rc_crypto::digest;
+use rc_crypto::{agreement, digest};
 use serde_derive::*;
 use std::collections::{HashMap, HashSet};
 use url::Url;
@@ -377,7 +377,7 @@ impl FirefoxAccount {
         let code_verifier = util::random_base64_url_string(43)?;
         let code_challenge = digest::digest(&digest::SHA256, code_verifier.as_bytes())?;
         let code_challenge = URL_SAFE_NO_PAD.encode(code_challenge);
-        let scoped_keys_flow = ScopedKeysFlow::with_random_key()?;
+        let scoped_keys_flow = ScopedKeysFlow::with_random_key(&agreement::ECDH_P256)?;
         let jwk = scoped_keys_flow.get_public_key_jwk()?;
         let jwk_json = serde_json::to_string(&jwk)?;
         let keys_jwk = URL_SAFE_NO_PAD.encode(jwk_json);
