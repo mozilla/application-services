@@ -2933,7 +2933,7 @@ dependencies = [
 
 [[package]]
 name = "nimbus-cli"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "cfg-if",
@@ -2968,7 +2968,7 @@ dependencies = [
 
 [[package]]
 name = "nimbus-fml"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "askama 0.16.1",
