@@ -173,8 +173,19 @@ impl Parser {
 
         let imports = self.merge_import_block_list(&parent.imports, &child.imports)?;
 
+        let targeting = match (parent.targeting, child.targeting) {
+            (Some(_), Some(_)) => {
+                return Err(FMLError::ValidationError(
+                    "targeting".to_string(),
+                    format!("`targeting` is declared in both {parent_path} and {child_path}"),
+                ));
+            }
+            (parent, child) => parent.or(child),
+        };
+
         let merged = ManifestFrontEnd {
             features,
+            targeting,
             types: Types { enums, objects },
             legacy_types: None,
             imports,
@@ -264,6 +275,12 @@ impl Parser {
             // We can't do it greedily, because of transitive imports may cause collisions, but we'll check here for better error
             // messages.
             check_can_import_manifest(&manifest, child_manifest)?;
+            if child_manifest.targeting.is_some() {
+                return Err(FMLError::FMLModuleError(
+                    child_id.clone(),
+                    "`targeting` can only be declared in the app's root manifest, not in an imported one".to_string(),
+                ));
+            }
 
             // We detect that the imported files have language specific files in `validate_manifest_for_lang()`.
             // We can't do it now because we don't yet know what this run is going to generate.

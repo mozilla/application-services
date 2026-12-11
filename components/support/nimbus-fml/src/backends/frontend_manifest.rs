@@ -11,6 +11,7 @@ use crate::frontend::{
 use crate::intermediate_representation::{
     EnumDef, FeatureDef, FeatureExample, FeatureManifest, ObjectDef, PropDef, TypeRef, VariantDef,
 };
+use crate::targeting::TargetingBlock;
 
 impl From<FeatureManifest> for ManifestFrontEnd {
     fn from(value: FeatureManifest) -> Self {
@@ -20,6 +21,9 @@ impl From<FeatureManifest> for ManifestFrontEnd {
 
         let about = value.about.description_only();
         let channels = value.channel.into_iter().collect();
+        let targeting = value
+            .targeting
+            .map(|def| TargetingBlock::from(def).with_builtins());
 
         ManifestFrontEnd {
             about: Some(about),
@@ -28,6 +32,7 @@ impl From<FeatureManifest> for ManifestFrontEnd {
             includes: Default::default(),
             imports: Default::default(),
             features,
+            targeting,
             legacy_types: None,
             types: Types { enums, objects },
         }

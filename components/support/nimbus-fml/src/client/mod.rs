@@ -20,7 +20,7 @@ cfg_if::cfg_if! {
 
         use crate::{editing::{CorrectionCandidate, CursorPosition, CursorSpan}};
         use crate::frontend::DocumentationLink;
-        use crate::client::descriptor::FmlFeatureDescriptor;
+        use crate::client::descriptor::{FmlFeatureDescriptor, FmlTargetingAttribute};
         use crate::client::inspector::{FmlEditorError, FmlFeatureExample, FmlFeatureInspector};
     }
 }
