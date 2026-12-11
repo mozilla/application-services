@@ -91,6 +91,8 @@ There are three kinds of ad, each with its own method:
 
 Each request lists the placements to fill, by `placementId`. Ids must be unique within one request. The result is a map keyed by `placementId`, and it leaves out placements that got no ad, so an empty slot is simply absent.
 
+If a `count` is passed of null/None or 0, it defaults to 1.
+
 ```kotlin
 val tiles = client.requestTileAds(listOf(
     MozAdsPlacementRequest(placementId = "newtab_tile_1", iabContent = null),
@@ -98,7 +100,7 @@ val tiles = client.requestTileAds(listOf(
 ))
 
 val stories = client.requestSpocAds(listOf(
-    MozAdsPlacementRequestWithCount(count = 3, placementId = "newtab_stories", iabContent = null),
+    MozAdsPlacementRequest(count = 3, placementId = "newtab_stories", iabContent = null),
 ))
 ```
 
@@ -109,7 +111,7 @@ let tiles = try client.requestTileAds(mozAdRequests: [
 ])
 
 let stories = try client.requestSpocAds(mozAdRequests: [
-    MozAdsPlacementRequestWithCount(count: 3, placementId: "newtab_stories", iabContent: nil),
+    MozAdsPlacementRequest(count: 3, placementId: "newtab_stories", iabContent: nil),
 ])
 ```
 
@@ -120,23 +122,18 @@ const tiles = client.requestTileAds([
 ]);
 
 const stories = client.requestSpocAds([
-    MozAdsPlacementRequestWithCount({ count: 3, placementId: "newtab_stories", iabContent: null }),
+    MozAdsPlacementRequest({ count: 3, placementId: "newtab_stories", iabContent: null }),
 ]);
 ```
 
 Every method throws on failure.
 
 <details>
-<summary><code>MozAdsPlacementRequest</code>, <code>MozAdsPlacementRequestWithCount</code></summary>
+<summary><code>MozAdsPlacementRequest</code></summary>
 
 ```kotlin
 data class MozAdsPlacementRequest(
-    val placementId: String,
-    val iabContent: MozAdsIABContent?
-)
-
-data class MozAdsPlacementRequestWithCount(
-    val count: Int,
+    val count: Int?,
     val placementId: String,
     val iabContent: MozAdsIABContent?
 )
@@ -144,12 +141,7 @@ data class MozAdsPlacementRequestWithCount(
 
 ```swift
 struct MozAdsPlacementRequest {
-    let placementId: String
-    let iabContent: MozAdsIABContent?
-}
-
-struct MozAdsPlacementRequestWithCount {
-    let count: UInt32
+    let count: UInt32?
     let placementId: String
     let iabContent: MozAdsIABContent?
 }
@@ -158,13 +150,7 @@ struct MozAdsPlacementRequestWithCount {
 ```javascript
 /**
  * @typedef {Object} MozAdsPlacementRequest
- * @property {string} placementId
- * @property {MozAdsIABContent|null} iabContent
- */
-
-/**
- * @typedef {Object} MozAdsPlacementRequestWithCount
- * @property {number} count - Number of spoc ads to request for this placement.
+ * @property {number|null} count - Number of spoc ads to request for this placement.
  * @property {string} placementId
  * @property {MozAdsIABContent|null} iabContent
  */
@@ -894,7 +880,7 @@ fun recordClick(clickUrl: String, options: MozAdsCallbackOptions? = null)
 fun recordImpression(impressionUrl: String, options: MozAdsCallbackOptions? = null)
 fun reportAd(reportUrl: String, reason: MozAdsReportReason, options: MozAdsCallbackOptions? = null)
 fun requestImageAds(mozAdRequests: List<MozAdsPlacementRequest>, options: MozAdsRequestOptions? = null): Map<String, MozAdsImage>
-fun requestSpocAds(mozAdRequests: List<MozAdsPlacementRequestWithCount>, options: MozAdsRequestOptions? = null): Map<String, List<MozAdsSpoc>>
+fun requestSpocAds(mozAdRequests: List<MozAdsPlacementRequest>, options: MozAdsRequestOptions? = null): Map<String, List<MozAdsSpoc>>
 fun requestTileAds(mozAdRequests: List<MozAdsPlacementRequest>, options: MozAdsRequestOptions? = null): Map<String, MozAdsTile>
 ```
 
@@ -904,7 +890,7 @@ func recordClick(clickUrl: String, options: MozAdsCallbackOptions? = nil) throws
 func recordImpression(impressionUrl: String, options: MozAdsCallbackOptions? = nil) throws
 func reportAd(reportUrl: String, reason: MozAdsReportReason, options: MozAdsCallbackOptions? = nil) throws
 func requestImageAds(mozAdRequests: [MozAdsPlacementRequest], options: MozAdsRequestOptions? = nil) throws -> [String: MozAdsImage]
-func requestSpocAds(mozAdRequests: [MozAdsPlacementRequestWithCount], options: MozAdsRequestOptions? = nil) throws -> [String: [MozAdsSpoc]]
+func requestSpocAds(mozAdRequests: [MozAdsPlacementRequest], options: MozAdsRequestOptions? = nil) throws -> [String: [MozAdsSpoc]]
 func requestTileAds(mozAdRequests: [MozAdsPlacementRequest], options: MozAdsRequestOptions? = nil) throws -> [String: MozAdsTile]
 ```
 
@@ -933,7 +919,7 @@ client.requestTileAds(mozAdRequests, options?)        // → Object.<string, Moz
 | `MozAdsIABContentTaxonomy`        | [Target by content](#target-by-content)                       |
 | `MozAdsImage`                     | [Show the ad](#3-show-the-ad-then-report-back)                |
 | `MozAdsPlacementRequest`          | [Request ads](#2-request-ads)                                 |
-| `MozAdsPlacementRequestWithCount` | [Request ads](#2-request-ads)                                 |
+| `MozAdsPlacementRequest` | [Request ads](#2-request-ads)                                 |
 | `MozAdsReportReason`              | [Report impressions, clicks and reports](#report-impressions-clicks-and-reports) |
 | `MozAdsRequestCachePolicy`        | [Cache responses › Per request](#per-request)                 |
 | `MozAdsRequestOptions`            | [Request options](#request-options)                           |
