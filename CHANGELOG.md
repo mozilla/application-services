@@ -7,7 +7,7 @@
 ### Ads-Client
 
 - Client-stored fallback default settings for request options (ohttp, blocks, etc) can now be stored on initialization with `MozAdsRequestOptions` or set with `set_request_options`. These settings can still be overridden on a request-to-request basis. As a result, fields like `blocks`, `flags`, `ohttp` are now `Option`. This is technically breaking, but Android/iOS do not currently pass options, and Desktop allows nullable easily.
-- `MozAdsPlacementRequest` now takes an Optional value for `count`. `MozAdsPlacementRequestCount` should be removed and replaced with `MozAdsPlacementRequest`.
+- `MozAdsPlacementRequest` now takes an Optional value for `count`. `MozAdsPlacementRequestCount` should be removed and replaced with `MozAdsPlacementRequest`. This applies to JS, Kotlin, and Swift.
 
 ### Firefox Accounts
 - `check_authorization_status` can now return the `AuthorizationStatus::Deleted` variant, which
