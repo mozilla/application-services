@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["process_cmd","write_err","write_info","write_ok","write_prompt"]};

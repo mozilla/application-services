@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["kill","query_application_path","query_device_kind","query_process_id","report_devicectl_error","require_devicectl"],"struct":["DeviceCtlApplicationInfo","DeviceCtlApplicationList","DeviceCtlDeviceDetails","DeviceCtlDeviceProperties","DeviceCtlHardwareProperties","DeviceCtlProcessInfo","DeviceCtlProcessList","DeviceCtlRsp"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["DeviceType","EngineChoicesModel","Error"],"macro":["uniffi_bridged_engine"],"mod":["bso","client","clients_engine","engine","telemetry"],"struct":["AccountEngineChoices","ClientData","EncryptedPayload","Guid","KeyBundle","RemoteClient","ServerTimestamp"],"type":["CollectionName","Result"]};

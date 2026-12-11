@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DEFAULT_SIMULATOR_DEVICE"],"enum":["DeviceKind"],"struct":["IosApp"]};

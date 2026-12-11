@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["AppCommand"],"fn":["get_commands_from_cli","main"],"mod":["cli","cmd","config","feature_utils","os","output","protocol","sources","updater","value_utils"],"static":["USER_AGENT"],"struct":["AppOpenArgs","NimbusApp"]};
