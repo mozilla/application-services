@@ -4,14 +4,23 @@
 */
 
 use crate::ads::{AdImage, AdImageOrSpoc, AdSpoc, AdTile};
-#[cfg(feature = "stateful")]
-use crate::ads_store::AdsStore;
 use crate::http_cache::CachePolicy;
 use crate::mars::ad_request::{AdPlacementRequest, AdRequestFlags, AdRequestRelevance};
 use crate::mars::ad_response::AdResponse;
 use crate::mars::error::{RecordClickError, RecordImpressionError, ReportAdError};
 use crate::mars::{MARSClient, ReportReason};
 use crate::telemetry::{self, ClientOperation};
+#[cfg(feature = "stateful")]
+use crate::worker::DispatchRequestType;
+#[cfg(feature = "stateful")]
+use crate::{
+    ads::{Ad, PlacementId},
+    ads_store::AdsStore,
+    client::error::BackgroundWorkerError,
+    mars::error::FetchAdsError,
+    worker::{self, BackgroundWorker, DispatchRequest},
+    MozAdsPlacementRequestWithCount,
+};
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
 use error::RequestAdsError;
 use sql_support::open_database;
@@ -27,6 +36,8 @@ const DEFAULT_ROTATION_DAYS: u8 = 3;
 
 pub(crate) struct AdsClient {
     inner: Arc<AdsClientInner>,
+    #[cfg(feature = "stateful")]
+    worker: BackgroundWorker,
 }
 
 pub struct AdsClientInner {
@@ -46,7 +57,14 @@ impl AdsClient {
             #[cfg(feature = "stateful")]
             ads_store,
         ));
-        AdsClient { inner }
+
+        #[cfg(feature = "stateful")]
+        let worker = worker::BackgroundWorker::new(inner.clone());
+        AdsClient {
+            inner,
+            #[cfg(feature = "stateful")]
+            worker,
+        }
     }
 
     pub(crate) fn clear_cache(&self) -> Result<(), open_database::Error> {
@@ -127,6 +145,33 @@ impl AdsClient {
         self.inner.set_request_options(new_options.into());
     }
 
+    #[cfg(feature = "stateful")]
+    #[expect(
+        dead_code,
+        reason = "`prefetch_ads_dispatch` will be called when FFI function layer is added"
+    )]
+    pub fn prefetch_ads_dispatch(
+        &self,
+        ad_requests: Vec<MozAdsPlacementRequestWithCount>,
+    ) -> Result<(), BackgroundWorkerError> {
+        self.worker.dispatch(DispatchRequest::new(
+            DispatchRequestType::RequestAds {
+                ad_requests: ad_requests.into_iter().map(|x| (&x).into()).collect(),
+            },
+            None,
+        ))?;
+        Ok(())
+    }
+
+    #[cfg(feature = "stateful")]
+    #[expect(
+        dead_code,
+        reason = "`get_stored_ads` will be called when FFI function layer is added"
+    )]
+    pub fn get_stored_ads(&self, placement_id: &PlacementId) -> Option<Vec<Ad>> {
+        self.inner.get_stored_ads(placement_id)
+    }
+
     #[cfg(test)]
     fn request_ads(
         &self,
@@ -160,6 +205,29 @@ impl AdsClientInner {
 
     pub(crate) fn clear_cache(&self) -> Result<(), open_database::Error> {
         self.client.clear_cache()
+    }
+
+    #[cfg(feature = "stateful")]
+    pub fn store_ads(&self, ads: HashMap<PlacementId, Vec<Ad>>) -> Result<(), FetchAdsError> {
+        if let Some(ads_store) = self.ads_store.as_ref() {
+            ads_store.store_ads(ads)?;
+            Ok(())
+        } else {
+            Err(FetchAdsError::SqliteShutdown)
+        }
+    }
+
+    #[cfg(feature = "stateful")]
+    pub fn get_stored_ads(&self, placement_id: &PlacementId) -> Option<Vec<Ad>> {
+        let Some(ads_store) = self.ads_store.as_ref() else {
+            // TODO: Telemetry should be added here for the database being shut down.
+            return None;
+        };
+
+        ads_store.lookup(placement_id).unwrap_or({
+            // TODO: Telemetry should return an error here (eg: some internal sqlite error)
+            None
+        })
     }
 
     pub(crate) fn get_context_id(&self) -> context_id::ApiResult<String> {
@@ -245,6 +313,36 @@ impl AdsClientInner {
             .inspect(|_| {
                 telemetry::record_client_operation(ClientOperation::ReportAd);
             })
+    }
+
+    /// Ad fetching function designed to be run in the background.
+    /// It can fetch and store ads of any type (handled with `Ad` enum), storing them
+    /// in client's AdStore structure (to be fetched later, by a different function).
+    #[cfg(feature = "stateful")]
+    pub(crate) fn prefetch_ads_request(
+        &self,
+        ad_placement_requests: Vec<AdPlacementRequest>,
+        request_options: AdsRequestOptionOverride,
+    ) -> Result<(), RequestAdsError> {
+        let response = self
+            .request_ads(ad_placement_requests, request_options)
+            .inspect_err(|e| {
+                telemetry::record_client_error(ClientOperation::RequestAds, e);
+            })?;
+        telemetry::record_client_operation(ClientOperation::RequestAds);
+
+        // Extract ads, and convert the raw Strings into PlacementIds.
+        let ads = response
+            .data
+            .into_iter()
+            .map(|(k, v)| (k.into(), v))
+            .collect();
+
+        // Stores the ads in the ad store.
+        // TODO: All synchronous ad requests will need to work this way- prefetch, get from the store.
+        self.store_ads(ads)?;
+
+        Ok(())
     }
 
     // relevance is not implemented for image ads, using an empty HashMap.
@@ -378,7 +476,7 @@ pub struct AdsRequestOptions {
 
 /// Client level reusable set options for requests.
 /// They allow overriding of any fields set in `AdsRequestOptions`.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct AdsRequestOptionOverride {
     pub flags: Option<AdRequestFlags>,
     pub cache_policy: Option<CachePolicy>,
@@ -437,6 +535,8 @@ mod tests {
         });
         AdsClient {
             inner: inner.clone(),
+            #[cfg(feature = "stateful")]
+            worker: worker::BackgroundWorker::new(inner.clone()),
         }
     }
 
