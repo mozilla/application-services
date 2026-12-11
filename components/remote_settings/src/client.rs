@@ -127,15 +127,21 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
     //
     // dump-sync will respect the `all` label on attachments:
     //
-    // - `("main", "regions") => all [...]` is expected to always package every attachment in the collection, and
+    // - `("main", "search-config-icons") => all [...]` is expected to always package every attachment in the collection, and
     //   dump-sync will maintain that list.
     // - `("main", "translations-wasm") => [...]` will package only the listed attachment. dump-sync will only keep
     //   them up to date. It will not add new attachments. It will fail if an old one is removed from the server but not
     //   from the list.
     //
-    // To start packaging attachments for a collection, add an entry with an
-    // empty list (e.g. `=> all []`) or the attachments you want, then run
-    // `cargo remote-settings dump-sync` (or `dump-get`).
+    // To start packaging attachments for a collection:
+    //
+    // - When packaging every attachment, add `("main", "<collection name>") => all []`, then run
+    //   `cargo remote-settings dump-sync` (or `dump-get`), which will fill in the list.
+    // - When packaging specific attachments, add `("main", "<collection name>") => []`, then run:
+    //     $ cargo remote-settings dump-get --bucket main --collection-name <collection name> --attachment <record id>
+    //   `--attachment` can be repeated. It downloads the attachment, then adds it to the list.
+    //   Don't add record ids to the list by hand: the build fails until their files exist, and
+    //   then the command to download them can't be built.
     //
     // Each entry is a record id. This includes both the attachment and its
     // `{id}.meta.json` file (used to validate the hash and size) from

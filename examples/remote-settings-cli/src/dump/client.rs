@@ -422,6 +422,8 @@ impl CollectionDownloader {
     /// timestamp) is written last.
     ///
     /// Collections without an entry have their attachments directory removed.
+    ///
+    /// `add_attachments` are record ids to add to a listed (not `all`) entry.
     fn process_collection_update(
         &self,
         collection: String,
@@ -429,6 +431,7 @@ impl CollectionDownloader {
         packaged: &mut PackagedAttachments,
         dry_run: bool,
         write_dump: bool,
+        add_attachments: &[String],
     ) -> Result<CollectionUpdate> {
         let parts: Vec<&str> = collection.split('/').collect();
 
@@ -449,10 +452,34 @@ impl CollectionDownloader {
         let plan = packaged
             .get(&collection)
             .map(|entry| -> Result<_> {
-                let wanted = packaged_attachments_for(entry, &data.data, packaged.path())?;
+                let mut target = entry.clone();
+                for id in add_attachments {
+                    if entry.all {
+                        return Err(RemoteSettingsError::Attachment(format!(
+                            "{} packages every attachment (`all`), so --attachment isn't needed",
+                            collection
+                        ))
+                        .into());
+                    }
+                    let exists = data.data.iter().any(|r| {
+                        r["id"].as_str() == Some(id.as_str())
+                            && r.get("attachment").is_some_and(|a| !a.is_null())
+                    });
+                    if !exists {
+                        return Err(RemoteSettingsError::Attachment(format!(
+                            "{} has no record {} with an attachment",
+                            collection, id
+                        ))
+                        .into());
+                    }
+                    if !target.filenames.contains(id) {
+                        target.filenames.push(id.clone());
+                    }
+                }
+                let wanted = packaged_attachments_for(&target, &data.data, packaged.path())?;
                 let wanted_ids: Vec<String> = wanted.iter().map(|(id, _)| id.clone()).collect();
-                let list_changed = entry.all && entry.filenames != wanted_ids;
-                Ok((wanted, wanted_ids, list_changed))
+                let list_changed = entry.filenames != wanted_ids;
+                Ok((wanted, wanted_ids, list_changed, entry.all))
             })
             .transpose()?;
 
@@ -476,7 +503,7 @@ impl CollectionDownloader {
                     }
                 }
             }
-            Some((wanted, wanted_ids, list_changed)) => {
+            Some((wanted, wanted_ids, list_changed, all)) => {
                 let mut outdated = Vec::new();
                 for (record_id, attachment) in wanted {
                     if !self.is_attachment_up_to_date(bucket, name, &record_id, &attachment)? {
@@ -511,7 +538,7 @@ impl CollectionDownloader {
                                 .unwrap(),
                         );
 
-                        self.process_attachments(bucket, name, outdated, &pb)?;
+                        self.process_attachments(bucket, name, outdated, all, &pb)?;
                     }
 
                     if list_changed {
@@ -672,6 +699,7 @@ impl CollectionDownloader {
                 &mut packaged,
                 dry_run,
                 false,
+                &[],
             )?;
             if update.attachments_changed() {
                 updated.push(update);
@@ -698,6 +726,7 @@ impl CollectionDownloader {
                 &mut packaged,
                 dry_run,
                 true,
+                &[],
             )?;
             updated.push(update);
         }
@@ -709,10 +738,30 @@ impl CollectionDownloader {
         })
     }
 
-    pub fn download_single(&self, bucket: &str, collection_name: &str) -> Result<()> {
+    /// Downloads a single collection. `add_attachments` are record ids to
+    /// download and add to the collection's listed entry in
+    /// `packaged_attachments!`.
+    pub fn download_single(
+        &self,
+        bucket: &str,
+        collection_name: &str,
+        add_attachments: &[String],
+    ) -> Result<()> {
         std::fs::create_dir_all(self.output_dir.join(DUMPS_DIR))?;
 
         let collection_key = format!("{}/{}", bucket, collection_name);
+        let mut packaged = PackagedAttachments::load(&self.output_dir.join(CLIENT_SOURCE))?;
+        if !add_attachments.is_empty() && packaged.get(&collection_key).is_none() {
+            return Err(RemoteSettingsError::Attachment(format!(
+                "To package attachments for {}, first add `(\"{}\", \"{}\") => [],` to \
+                 packaged_attachments! in {}",
+                collection_key,
+                bucket,
+                collection_name,
+                packaged.path().display()
+            ))
+            .into());
+        }
         let pb = Arc::new(self.multi_progress.add(ProgressBar::new(100)));
         pb.set_style(
             ProgressStyle::default_bar()
@@ -720,10 +769,15 @@ impl CollectionDownloader {
                 .unwrap(),
         );
 
-        let mut packaged = PackagedAttachments::load(&self.output_dir.join(CLIENT_SOURCE))?;
         let (collection, mut data) = self.fetch_collection(collection_key.clone(), 0, pb)?;
-        let update =
-            self.process_collection_update(collection, &mut data, &mut packaged, false, true)?;
+        let update = self.process_collection_update(
+            collection,
+            &mut data,
+            &mut packaged,
+            false,
+            true,
+            add_attachments,
+        )?;
 
         println!(
             "Successfully downloaded collection to {:?}/dumps/{}/{}.json",
@@ -745,12 +799,18 @@ impl CollectionDownloader {
         bucket: &str,
         collection: &str,
         mut outdated_attachments: Vec<(String, AttachmentMetadata)>,
+        use_bundle: bool,
         pb: &Arc<ProgressBar>,
     ) -> Result<()> {
         let base_url = self.get_attachments_base_url()?;
 
-        // Try the bundle first
-        if let Ok(()) = self.download_attachments_bundle(bucket, collection, pb) {
+        // Try the bundle first. It contains every attachment in the collection,
+        // so it's only worth it when we package them all.
+        if use_bundle
+            && self
+                .download_attachments_bundle(bucket, collection, pb)
+                .is_ok()
+        {
             // Bundle downloaded successfully, verify all attachments now
             let mut still_outdated = Vec::new();
             for (record_id, attachment) in outdated_attachments {
