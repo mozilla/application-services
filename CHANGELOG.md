@@ -30,6 +30,10 @@
 
 - nimbus-cli now supports physical iOS devices. This support is limited to arm64 macOS and requires XCode 27+. ([#7854](https://github.com/mozilla/application-services/pull/7854))
 
+### Viaduct
+
+- The `Client` type is now exposed to consumers via UniFFI.
+
 ## ✨ What's Changed ✨
 
 ### Ads-Client
