@@ -19,10 +19,14 @@ Here's how it works for different application:
 `viaduct-backend-rust` can send requests through an HTTP/HTTPS proxy, e.g. for an in-app VPN.
 (A system VPN needs nothing from viaduct: iOS routes all app traffic through it.)
 
-- `viaduct_init_backend_rust_with_proxy(proxy_url)`: initialize the backend with a proxy already
+- `viaduct_init_backend_rust_with_proxy(proxy)`: initialize the backend with a proxy already
   enabled, so no request is ever sent without it.
-- `viaduct_backend_rust_set_proxy(proxy_url)`: change the proxy at runtime, or pass `None` to go
-  back to direct connections.
+- `viaduct_backend_rust_set_proxy(proxy)`: change the proxy at runtime, or pass `None` to go
+  back to direct connections. Call it again with a new `authorization` to rotate credentials.
+
+`ProxyConfig` holds the proxy `url` and an optional `authorization` value, sent to the proxy as
+the `Proxy-Authorization` header (e.g. `Bearer <token>`). For HTTPS requests it's sent on the
+`CONNECT` request, so only the proxy sees it.
 
 Behavior when changing the proxy:
 
