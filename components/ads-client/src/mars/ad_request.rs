@@ -891,13 +891,13 @@ mod tests {
             )
             .unwrap()
         };
-        let serialized = to_value(&make_request(false)).unwrap();
+        let serialized = to_value(make_request(false)).unwrap();
         assert!(
             serialized.get("supports_redirect_ads").is_none(),
             "`supports_redirect_ads` can be omitted when empty, got: {serialized}"
         );
 
-        let serialized = to_value(&make_request(true)).unwrap();
+        let serialized = to_value(make_request(true)).unwrap();
         assert!(
             serialized.get("supports_redirect_ads").is_some(),
             "`supports_redirect_ads` must be passed when true, got: {serialized}"
