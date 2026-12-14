@@ -39,6 +39,8 @@ pub struct MozAdsRequestOptions {
     pub ohttp: Option<bool>,
     #[uniffi(default)]
     pub relevance: Option<HashMap<String, f64>>, // tiles only
+    #[uniffi(default)]
+    pub supports_redirect_ads: Option<bool>,
 }
 
 impl From<MozAdsRequestOptions> for AdsRequestOptionOverride {
@@ -49,6 +51,7 @@ impl From<MozAdsRequestOptions> for AdsRequestOptionOverride {
             ohttp: opt.ohttp,
             blocks: opt.blocks,
             relevance: opt.relevance,
+            supports_redirect_ads: opt.supports_redirect_ads,
         }
     }
 }

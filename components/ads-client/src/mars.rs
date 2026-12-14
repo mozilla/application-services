@@ -90,6 +90,7 @@ impl MARSClient {
             request_options.ohttp,
             placements,
             request_options.relevance,
+            request_options.supports_redirect_ads,
         )?;
         let request_hash = RequestHash::new(&ad_request);
 
@@ -363,6 +364,7 @@ mod tests {
             cache_policy: CachePolicy::CacheFirst { ttl: None },
             blocks: vec![],
             relevance: HashMap::new(),
+            supports_redirect_ads: false,
         };
         assert_eq!(options, expected);
 

@@ -374,6 +374,7 @@ pub struct AdsRequestOptions {
     pub ohttp: bool,
     pub blocks: Vec<String>,
     pub relevance: AdRequestRelevance,
+    pub supports_redirect_ads: bool,
 }
 
 /// Client level reusable set options for requests.
@@ -385,6 +386,7 @@ pub struct AdsRequestOptionOverride {
     pub ohttp: Option<bool>,
     pub blocks: Option<Vec<String>>,
     pub relevance: Option<AdRequestRelevance>,
+    pub supports_redirect_ads: Option<bool>,
 }
 
 impl AdsRequestOptions {
@@ -395,6 +397,9 @@ impl AdsRequestOptions {
             ohttp: patch.ohttp.unwrap_or(self.ohttp),
             blocks: patch.blocks.unwrap_or(self.blocks.clone()),
             relevance: patch.relevance.unwrap_or(self.relevance.clone()),
+            supports_redirect_ads: patch
+                .supports_redirect_ads
+                .unwrap_or(self.supports_redirect_ads),
         };
 
         self
