@@ -260,7 +260,7 @@ pub struct MozAdsCachePolicy {
 }
 
 /// Why the user reported an ad.
-#[derive(Clone, Copy, Debug, uniffi::Enum)]
+#[derive(Clone, Debug, uniffi::Enum)]
 pub enum MozAdsReportReason {
     Inappropriate,
     NotInterested,
@@ -268,6 +268,7 @@ pub enum MozAdsReportReason {
     Scam,
     Misleading,
     Offensive,
+    Other(String),
 }
 
 impl From<MozAdsReportReason> for ReportReason {
@@ -279,6 +280,7 @@ impl From<MozAdsReportReason> for ReportReason {
             MozAdsReportReason::Offensive => ReportReason::Offensive,
             MozAdsReportReason::Scam => ReportReason::Scam,
             MozAdsReportReason::SeenTooManyTimes => ReportReason::SeenTooManyTimes,
+            MozAdsReportReason::Other(msg) => ReportReason::Other(msg),
         }
     }
 }
