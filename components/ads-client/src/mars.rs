@@ -364,7 +364,7 @@ mod tests {
             cache_policy: CachePolicy::CacheFirst { ttl: None },
             blocks: vec![],
             relevance: HashMap::new(),
-            supports_redirect_ads: true,
+            supports_redirect_ads: false,
         };
         assert_eq!(options, expected);
 

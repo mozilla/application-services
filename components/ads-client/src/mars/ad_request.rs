@@ -503,7 +503,7 @@ mod tests {
                 },
             ],
             AdRequestRelevance::default(),
-            true,
+            false,
         )
         .unwrap();
 
