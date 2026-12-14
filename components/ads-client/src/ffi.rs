@@ -18,6 +18,7 @@ use crate::AdsClientUrl;
 use crate::MozAdsClient;
 use parking_lot::Mutex;
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 #[cfg(test)]
 use std::sync::Weak;
@@ -72,15 +73,7 @@ pub struct MozAdsIABContent {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct MozAdsPlacementRequest {
     #[uniffi(default = None)]
-    pub iab_content: Option<MozAdsIABContent>,
-    pub placement_id: String,
-}
-
-/// One placement to request `count` ads for. `placement_id` must be unique
-/// within one request.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct MozAdsPlacementRequestWithCount {
-    pub count: u32,
+    pub count: Option<u32>,
     #[uniffi(default = None)]
     pub iab_content: Option<MozAdsIABContent>,
     pub placement_id: String,
@@ -519,17 +512,11 @@ impl From<&MozAdsPlacementRequest> for AdPlacementRequest {
     fn from(request: &MozAdsPlacementRequest) -> Self {
         Self {
             content: request.iab_content.as_ref().map(Into::into),
-            count: 1,
-            placement: request.placement_id.clone(),
-        }
-    }
-}
-
-impl From<&MozAdsPlacementRequestWithCount> for AdPlacementRequest {
-    fn from(request: &MozAdsPlacementRequestWithCount) -> Self {
-        Self {
-            content: request.iab_content.as_ref().map(Into::into),
-            count: request.count,
+            // If count is None or 0, it becomes 1.
+            count: request
+                .count
+                .and_then(NonZeroU32::new)
+                .unwrap_or(NonZeroU32::new(1).expect("NonZeroU32::new(1) should be creatable")),
             placement: request.placement_id.clone(),
         }
     }

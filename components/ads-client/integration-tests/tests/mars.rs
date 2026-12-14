@@ -7,8 +7,7 @@ use std::sync::Arc;
 
 use ads_client::{
     MozAdsClientBuilder, MozAdsEnvironment, MozAdsIABContent, MozAdsIABContentTaxonomy,
-    MozAdsPlacementRequest, MozAdsPlacementRequestWithCount, MozAdsReportReason,
-    MozAdsRequestOptions,
+    MozAdsPlacementRequest, MozAdsReportReason, MozAdsRequestOptions,
 };
 
 fn init_backend() {
@@ -29,6 +28,7 @@ fn test_contract_image_prod() {
     let client = prod_client();
     let result = client.request_image_ads(
         vec![MozAdsPlacementRequest {
+            count: Some(1),
             iab_content: None,
             placement_id: "mock_billboard_1".to_string(),
         }],
@@ -52,6 +52,7 @@ fn test_contract_image_with_categories_prod() {
     let client = prod_client();
     let result = client.request_image_ads(
         vec![MozAdsPlacementRequest {
+            count: Some(1),
             iab_content: Some(MozAdsIABContent {
                 category_ids: vec!["338".to_string()],
                 taxonomy: MozAdsIABContentTaxonomy::IAB3_0,
@@ -87,8 +88,8 @@ fn test_contract_spoc_prod() {
 
     let client = prod_client();
     let result = client.request_spoc_ads(
-        vec![MozAdsPlacementRequestWithCount {
-            count: 3,
+        vec![MozAdsPlacementRequest {
+            count: Some(3),
             iab_content: None,
             placement_id: "mock_spoc_1".to_string(),
         }],
@@ -111,8 +112,8 @@ fn test_contract_spoc_or_image_spocs_prod() {
 
     let client = prod_client();
     let result = client.request_spoc_or_image_ads(
-        vec![MozAdsPlacementRequestWithCount {
-            count: 3,
+        vec![MozAdsPlacementRequest {
+            count: Some(3),
             iab_content: None,
             placement_id: "mock_spoc_1".to_string(),
         }],
@@ -135,8 +136,8 @@ fn test_contract_spoc_or_image_images_prod() {
 
     let client = prod_client();
     let result = client.request_spoc_or_image_ads(
-        vec![MozAdsPlacementRequestWithCount {
-            count: 1,
+        vec![MozAdsPlacementRequest {
+            count: Some(1),
             iab_content: None,
             placement_id: "mock_billboard_1".to_string(),
         }],
@@ -160,6 +161,7 @@ fn test_contract_tile_prod() {
     let client = prod_client();
     let result = client.request_tile_ads(
         vec![MozAdsPlacementRequest {
+            count: Some(1),
             iab_content: None,
             placement_id: "mock_tile_1".to_string(),
         }],
@@ -180,6 +182,7 @@ fn test_record_impression() {
     let placements = client
         .request_tile_ads(
             vec![MozAdsPlacementRequest {
+                count: Some(1),
                 placement_id: "mock_tile_1".to_string(),
                 iab_content: None,
             }],
@@ -208,6 +211,7 @@ fn test_record_click() {
     let placements = client
         .request_tile_ads(
             vec![MozAdsPlacementRequest {
+                count: Some(1),
                 placement_id: "mock_tile_1".to_string(),
                 iab_content: None,
             }],
@@ -232,6 +236,7 @@ fn test_report_ad() {
     let placements = client
         .request_tile_ads(
             vec![MozAdsPlacementRequest {
+                count: Some(1),
                 placement_id: "mock_tile_1".to_string(),
                 iab_content: None,
             }],
@@ -281,6 +286,7 @@ fn test_contract_tile_ohttp_prod() {
     let placements = client
         .request_tile_ads(
             vec![MozAdsPlacementRequest {
+                count: Some(1),
                 iab_content: None,
                 placement_id: "mock_tile_1".to_string(),
             }],
