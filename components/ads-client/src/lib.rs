@@ -251,7 +251,7 @@ impl MozAdsClient {
     // Because the background worker is synchronous, this returns if the worker is empty,
     // making it useful to wait and ensure all tasks are completed/flushed.
     #[handle_error(ComponentError)]
-    pub fn ping_background_worker(&self, timeout: Option<Duration>) -> AdsClientApiResult<()> {
+    pub fn ping_background_worker(&self, timeout: Option<std::time::Duration>) -> AdsClientApiResult<()> {
         self.inner.ping_background_worker(timeout)?;
         Ok(())
     }
