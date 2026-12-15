@@ -26,11 +26,7 @@ use crate::MozAdsPlacementRequestGeneric;
 use crate::worker::DispatchRequestType;
 #[cfg(feature = "stateful")]
 use crate::{
-    ads::{Ad, PlacementId},
     ads_store::AdsStore,
-    client::error::BackgroundWorkerError,
-    mars::error::FetchAdsError,
-    worker::{self, BackgroundWorker, DispatchRequest},
     MozAdsPlacementRequestWithCount,
 };
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
@@ -40,6 +36,8 @@ use std::collections::HashMap;
 #[cfg(feature = "stateful")]
 use std::sync::mpsc;
 use std::sync::Arc;
+#[cfg(feature = "stateful")]
+use std::time::Duration;
 use url::Url;
 use uuid::Uuid;
 
@@ -192,7 +190,7 @@ impl AdsClient {
         timeout: Option<Duration>,
     ) -> Result<(), BackgroundWorkerError> {
         let (tx, rx) = mpsc::sync_channel(0);
-        self.worker.dispatch(DispatchRequest::Ping(tx.into()))?;
+        self.worker.dispatch(DispatchRequest::new(DispatchRequestType::Ping(tx.into()), None))?;
 
         if let Some(timeout) = timeout {
             // TODO: This gives a timeout error if the channel is CLOSED
