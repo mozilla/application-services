@@ -9,7 +9,7 @@ the details of which are reproduced below.
 * [MIT License: aho-corasick, byteorder, memchr](#mit-license-aho-corasick-byteorder-memchr)
 * [MIT License: bincode](#mit-license-bincode)
 * [MIT License: bytes](#mit-license-bytes)
-* [MIT License: cargo_metadata, winnow](#mit-license-cargo_metadata-winnow)
+* [MIT License: cargo_metadata, winnow, zmij](#mit-license-cargo_metadata-winnow-zmij)
 * [MIT License: core_maths](#mit-license-core_maths)
 * [MIT License: generic-array](#mit-license-generic-array)
 * [MIT License: goblin](#mit-license-goblin)
@@ -46,6 +46,7 @@ the details of which are reproduced below.
 
 The following text applies to code linked from these dependencies:
 [glean-build](https://github.com/mozilla/glean),
+[glean-sym](https://github.com/mozilla/glean),
 [jexl-eval](https://github.com/mozilla/jexl-rs),
 [jexl-parser](https://github.com/mozilla/jexl-rs),
 [uniffi](https://github.com/mozilla/uniffi-rs),
@@ -526,7 +527,6 @@ The following text applies to code linked from these dependencies:
 [rustc-hash](https://github.com/rust-lang/rustc-hash),
 [rustix](https://github.com/bytecodealliance/rustix),
 [rustls-pki-types](https://github.com/rustls/pki-types),
-[ryu](https://github.com/dtolnay/ryu),
 [scopeguard](https://github.com/bluss/scopeguard),
 [security-framework-sys](https://github.com/kornelski/rust-security-framework),
 [security-framework](https://github.com/kornelski/rust-security-framework),
@@ -864,11 +864,12 @@ DEALINGS IN THE SOFTWARE.
 
 ```
 -------------
-## MIT License: cargo_metadata, winnow
+## MIT License: cargo_metadata, winnow, zmij
 
 The following text applies to code linked from these dependencies:
 [cargo_metadata](https://github.com/oli-obk/cargo_metadata),
-[winnow](https://github.com/winnow-rs/winnow)
+[winnow](https://github.com/winnow-rs/winnow),
+[zmij](https://github.com/dtolnay/zmij)
 
 ```
 Permission is hereby granted, free of charge, to any

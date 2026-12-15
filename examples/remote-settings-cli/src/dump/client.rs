@@ -169,14 +169,17 @@ impl CollectionDownloader {
     }
 
     fn fetch_timestamps(&self) -> Result<HashMap<String, u64>> {
-        let monitor_url = format!("{}/buckets/monitor/collections/changes/records", self.url);
+        let monitor_url = format!(
+            "{}/buckets/monitor/collections/changes/changeset?_expected=0",
+            self.url
+        );
         let monitor_response: Value = self.get(&monitor_url)?.json()?;
 
-        Ok(monitor_response["data"]
+        Ok(monitor_response["changes"]
             .as_array()
             .ok_or_else(|| {
                 RemoteSettingsError::Json(serde_json::Error::custom(
-                    "No data array in monitor response",
+                    "No changes array in monitor response",
                 ))
             })?
             .iter()
@@ -643,6 +646,6 @@ impl CollectionDownloader {
 
     fn get(&self, url: &str) -> Result<Response> {
         let url = Url::parse(url)?;
-        Ok(Request::get(url).send()?)
+        Ok(Request::get(url).send()?.require_success()?)
     }
 }

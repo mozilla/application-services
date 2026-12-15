@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 use crate::config::BaseUrl;
-use crate::error::{breadcrumb, debug, trace, Error, Result};
+use crate::error::{breadcrumb, debug, trace, warn, Error, Result};
 use crate::jexl_filter::JexlFilter;
 #[cfg(feature = "signatures")]
 use crate::signatures;
@@ -49,14 +49,31 @@ const HEADER_RETRY_AFTER: &str = "Retry-After";
 /// certificates chains used in content signatures verification were produced from our root certificate.
 /// See https://bugzilla.mozilla.org/show_bug.cgi?id=1940903 to align with desktop implementation.
 #[cfg(feature = "signatures")]
+#[cfg(not(test))]
 const ROOT_CERT_SHA256_HASH_PROD: &str = "C8:A8:0E:9A:FA:EF:4E:21:9B:6F:B5:D7:A7:1D:0F:10:12:23:BA:C5:00:1A:C2:8F:9B:0D:43:DC:59:A1:06:DB";
 #[cfg(feature = "signatures")]
+#[cfg(not(test))]
 const ROOT_CERT_SHA256_HASH_NONPROD: &str = "3C:01:44:6A:BE:90:36:CE:A9:A0:9A:CA:A3:A5:20:AC:62:8F:20:A7:AE:32:CE:86:1C:B2:EF:B7:0F:A0:C7:45";
+/// Root of the test certificate chain used in `test_signatures`.
+#[cfg(feature = "signatures")]
+#[cfg(test)]
+const ROOT_CERT_SHA256_HASH_TEST: &str = "06:93:D2:6C:ED:7C:B7:E0:F6:E7:88:EF:A7:03:BE:5A:70:15:2B:AB:A6:8F:BB:CC:52:E1:8D:76:F7:C3:B1:76";
 
 #[derive(Debug, Clone, Deserialize)]
 struct CollectionData {
     data: Vec<RemoteSettingsRecord>,
     timestamp: u64,
+}
+
+/// Outcome of a successful [RemoteSettingsClient::sync].
+///
+/// This is `#[must_use]` so that callers that ignore the verification error do so explicitly.
+// TODO(RMST-534): Remove `verification_error` once verification errors are returned as `Err`.
+#[must_use]
+#[derive(Debug)]
+pub struct SyncOutcome {
+    /// Set when the content signature verification failed. The synced data was kept anyway.
+    pub verification_error: Option<Error>,
 }
 
 /// Internal Remote settings client API
@@ -93,7 +110,6 @@ struct RemoteSettingsClientConfig {
 impl<C: ApiClient> RemoteSettingsClient<C> {
     // One line per bucket + collection
     packaged_collections! {
-        ("main", "regions"),
         ("main", "search-config-icons"),
         ("main", "search-config-v2"),
         ("main", "search-config-v3"),
@@ -114,10 +130,6 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
     // and check for the folder + name in
     // `remote_settings/dumps/{bucket}/attachments/{collection}/{filename}
     packaged_attachments! {
-        ("main", "regions") => [
-            "world",
-            "world-buffered",
-        ],
         ("main", "search-config-icons") => [
             "001500a9-1a6c-3f5a-ba15-a5f5a075d256",
             "06cf7432-efd7-f244-927b-5e423005e1ea",
@@ -128,7 +140,7 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
             "177aba42-9bed-4078-e36b-580e8794cd7f",
             "25de0352-aabb-d31f-15f7-bf9299fb004c",
             "2bbe48f4-d3b8-c9e0-86e3-a54c37ec3335",
-            "2e835b0e-9709-d1bb-9725-87f59f3445ca",
+            "2cb3ddd3-0b70-4a4b-b487-fb36cb9658ca",
             "2ecca3f8-c1ef-43cc-b053-886d1ae46c36",
             "32d26d19-aeb0-5c01-32e8-f8970be9246f",
             "39d0b17d-c020-4890-932f-83c0f6ed130b",
@@ -171,9 +183,9 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
             "a06dc3fd-4bdb-41f3-2ebc-4cbed06a9bd3",
             "a2c7d4e9-f770-51e1-0963-3c2c8401631d",
             "a83f24e4-602c-47bd-930c-ad0947ee1adf",
+            "acae3d3c-b09e-47f0-a9e5-57980d21fc4a",
             "b50c3e3d-7bd0-4118-856f-19b26b21d01f",
             "b64f09fd-52d1-c48e-af23-4ce918e7bf3b",
-            "b882b24d-1776-4ef9-9016-0bdbd935eda3",
             "b8ca5a94-8fff-27ad-6e00-96e244a32e21",
             "b9424309-f601-4a69-98ca-ca68e65633e6",
             "c411adc1-9661-4fb5-a4c1-8cfe74911943",
@@ -189,6 +201,7 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
             "fa0fc42c-d91d-fca7-34eb-806ff46062dc",
             "fca3e3ee-56cd-f474-dc31-307fd24a891d",
             "fe75ce3f-1545-400c-b28c-ad771054e69f",
+            "fea7a389-2590-4675-8661-50f187dcb888",
             "fed4f021-ff3e-942a-010e-afa43fda2136",
         ],
         ("main", "translations-wasm") => [
@@ -337,7 +350,8 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
                 // `sync()` takes the lock, release it first.
                 drop(inner);
                 // Sync and verify content signatures.
-                self.sync()?;
+                // TODO(RMST-637): Report verification errors from direct syncs.
+                let _ = self.sync()?;
                 // Return what was just stored.
                 let mut inner = self.lock_inner()?;
                 Ok(inner
@@ -379,27 +393,35 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
         )
     }
 
-    pub fn sync(&self) -> Result<()> {
-        // First attempt
+    /// Sync the collection, then verify its content signature.
+    ///
+    /// Signature verification is fail-safe for now (signatures will be enforced with RMST-534):
+    ///
+    /// - `Err(e)`: fetching or storing the changeset failed.
+    /// - `Ok` with `verification_error: None`: the changeset was stored and the signature is valid
+    ///   (or verification was skipped because the `signatures` feature is disabled).
+    /// - `Ok` with `verification_error: Some(e)`: the changeset was stored but verification
+    ///   failed. This includes any error during verification, such as failing to fetch the
+    ///   certificate chain, not just an invalid signature. The synced data is kept and a warning
+    ///   is logged, but this doesn't fail the sync.
+    ///
+    /// The verification error is meant to be handled by `RemoteSettingsService::sync()`, which
+    /// reports it in uptake telemetry. Clients should be synced through the service, but some
+    /// consumers still sync them directly through the public `RemoteSettingsClient::sync()`, which
+    /// drops the error (RMST-637).
+    pub fn sync(&self) -> Result<SyncOutcome> {
         self.perform_sync_operation()?;
         // Verify that inserted data has valid signature
-        if self.verify_signature().is_err() {
-            debug!(
-                "{0}: signature verification failed. Reset and retry.",
+        let verification_error = self.verify_signature().err();
+        // TODO(RMST-534): Reset to the packaged data and return the error instead.
+        if let Some(e) = &verification_error {
+            warn!(
+                "{0}: signature verification failed: {e}. Keeping synced data anyway.",
                 self.collection_name
             );
-            // Retry with packaged dataset as base
-            self.reset_storage()?;
-            self.perform_sync_operation()?;
-            // Verify signature again
-            self.verify_signature().inspect_err(|_| {
-                // And reset with packaged data if it fails again.
-                self.reset_storage()
-                    .expect("Failed to reset storage after verification failure");
-            })?;
         }
         trace!("{0}: sync done.", self.collection_name);
-        Ok(())
+        Ok(SyncOutcome { verification_error })
     }
 
     pub fn run_maintenance(&self) -> Result<()> {
@@ -448,11 +470,14 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
         match (timestamp, &records, metadata) {
             (Some(timestamp), Some(records), Some(metadata)) => {
                 // rc_crypto verifies that the provided certificates chain leads to our root certificate.
+                #[cfg(not(test))]
                 let expected_root_hash = if inner.api_client.is_prod_server()? {
                     ROOT_CERT_SHA256_HASH_PROD
                 } else {
                     ROOT_CERT_SHA256_HASH_NONPROD
                 };
+                #[cfg(test)]
+                let expected_root_hash = ROOT_CERT_SHA256_HASH_TEST;
                 // Iterate through the list of signatures, and verify that at least one of them is valid.
                 // This allows for key rotation without breaking clients that have an old certificate chain cached.
                 let mut result = Err(Error::IncompleteSignatureDataError(
@@ -480,7 +505,9 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
                         }
                     );
 
+                    let collection = format!("{}/{}", metadata.bucket, self.collection_name);
                     result = signatures::verify_signature(
+                        &collection,
                         timestamp,
                         records,
                         signature.signature.as_bytes(),
@@ -1385,104 +1412,52 @@ mod test_signatures {
     use super::*;
     use nss_as::ensure_initialized;
 
+    // Test certificate chain (valid from 2025-01-01 to 2035-01-01) generated with openssl.
+    // For posterity, the openssl commands are in the pull-request description.
     const VALID_CERTIFICATE: &str = "\
 -----BEGIN CERTIFICATE-----
-MIIDBjCCAougAwIBAgIIFml6g0ldRGowCgYIKoZIzj0EAwMwgaMxCzAJBgNVBAYT
-AlVTMRwwGgYDVQQKExNNb3ppbGxhIENvcnBvcmF0aW9uMS8wLQYDVQQLEyZNb3pp
-bGxhIEFNTyBQcm9kdWN0aW9uIFNpZ25pbmcgU2VydmljZTFFMEMGA1UEAww8Q29u
-dGVudCBTaWduaW5nIEludGVybWVkaWF0ZS9lbWFpbEFkZHJlc3M9Zm94c2VjQG1v
-emlsbGEuY29tMB4XDTIxMDIwMzE1MDQwNVoXDTIxMDQyNDE1MDQwNVowgakxCzAJ
-BgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRYwFAYDVQQHEw1Nb3VudGFp
-biBWaWV3MRwwGgYDVQQKExNNb3ppbGxhIENvcnBvcmF0aW9uMRcwFQYDVQQLEw5D
-bG91ZCBTZXJ2aWNlczE2MDQGA1UEAxMtcmVtb3RlLXNldHRpbmdzLmNvbnRlbnQt
-c2lnbmF0dXJlLm1vemlsbGEub3JnMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE8pKb
-HX4IiD0SCy+NO7gwKqRRZ8IhGd8PTaIHIBgM6RDLRyDeswXgV+2kGUoHyzkbNKZt
-zlrS3AhqeUCtl1g6ECqSmZBbRTjCpn/UCpCnMLL0T0goxtAB8Rmi3CdM0cBUo4GD
-MIGAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDAzAfBgNVHSME
-GDAWgBQlZawrqt0eUz/t6OdN45oKfmzy6DA4BgNVHREEMTAvgi1yZW1vdGUtc2V0
-dGluZ3MuY29udGVudC1zaWduYXR1cmUubW96aWxsYS5vcmcwCgYIKoZIzj0EAwMD
-aQAwZgIxAPh43Bxl4MxPT6Ra1XvboN5O2OvIn2r8rHvZPWR/jJ9vcTwH9X3F0aLJ
-9FiresnsLAIxAOoAcREYB24gFBeWxbiiXaG7TR/yM1/MXw4qxbN965FFUaoB+5Bc
-fS8//SQGTlCqKQ==
+MIICNTCCAbygAwIBAgIUDYt1Iegmx5HbzkXcTXrORT/qj74wCgYIKoZIzj0EAwIw
+HDEaMBgGA1UEAwwRVGVzdCBJbnRlcm1lZGlhdGUwHhcNMjUwMTAxMDAwMDAwWhcN
+MzUwMTAxMDAwMDAwWjA4MTYwNAYDVQQDDC1yZW1vdGUtc2V0dGluZ3MuY29udGVu
+dC1zaWduYXR1cmUubW96aWxsYS5vcmcwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAAS5
+khkVoSzFCVmpV7sYTV1WIQLw+bH51AynnVJphyelyma44OAPF5Yau2geyhGu66OZ
+hQSV+Tj4UlG9MyAADDYIMY4y0xuc1yjJ2XbGjQlT6U8XX7AzXwXjShjGXKxEO1Kj
+gaIwgZ8wDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMDMDgGA1Ud
+EQQxMC+CLXJlbW90ZS1zZXR0aW5ncy5jb250ZW50LXNpZ25hdHVyZS5tb3ppbGxh
+Lm9yZzAfBgNVHSMEGDAWgBTCTOb+g7xX/C4T+Mme9ZcBIBuMDTAdBgNVHQ4EFgQU
+EfQ9j9NrMUpUgSHbS06v4PTHXCEwCgYIKoZIzj0EAwIDZwAwZAIwTTBk4dvWNqoO
+3Jxn/vRmlsIPxKhYRccfiHkUSpE4KD9aSe1cLp1QpK2lSpadl4DPAjBc37xNmsXy
+VgdJWlknb+VP1Py+K2urR/bkv3zFxM3Z9VbYgE39C4hwvUZg84gaNc4=
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIIF2jCCA8KgAwIBAgIEAQAAADANBgkqhkiG9w0BAQsFADCBqTELMAkGA1UEBhMC
-VVMxCzAJBgNVBAgTAkNBMRYwFAYDVQQHEw1Nb3VudGFpbiBWaWV3MRwwGgYDVQQK
-ExNBZGRvbnMgVGVzdCBTaWduaW5nMSQwIgYDVQQDExt0ZXN0LmFkZG9ucy5zaWdu
-aW5nLnJvb3QuY2ExMTAvBgkqhkiG9w0BCQEWInNlY29wcytzdGFnZXJvb3RhZGRv
-bnNAbW96aWxsYS5jb20wHhcNMjEwMTExMDAwMDAwWhcNMjQxMTE0MjA0ODU5WjCB
-ozELMAkGA1UEBhMCVVMxHDAaBgNVBAoTE01vemlsbGEgQ29ycG9yYXRpb24xLzAt
-BgNVBAsTJk1vemlsbGEgQU1PIFByb2R1Y3Rpb24gU2lnbmluZyBTZXJ2aWNlMUUw
-QwYDVQQDDDxDb250ZW50IFNpZ25pbmcgSW50ZXJtZWRpYXRlL2VtYWlsQWRkcmVz
-cz1mb3hzZWNAbW96aWxsYS5jb20wdjAQBgcqhkjOPQIBBgUrgQQAIgNiAARw1dyE
-xV5aNiHJPa/fVHO6kxJn3oZLVotJ0DzFZA9r1sQf8i0+v78Pg0/c3nTAyZWfkULz
-vOpKYK/GEGBtisxCkDJ+F3NuLPpSIg3fX25pH0LE15fvASBVcr8tKLVHeOmjggG6
-MIIBtjAMBgNVHRMEBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAWBgNVHSUBAf8EDDAK
-BggrBgEFBQcDAzAdBgNVHQ4EFgQUJWWsK6rdHlM/7ejnTeOaCn5s8ugwgdkGA1Ud
-IwSB0TCBzoAUhtg0HE5Y0RNcmV/YQpjtFA8Z8l2hga+kgawwgakxCzAJBgNVBAYT
-AlVTMQswCQYDVQQIEwJDQTEWMBQGA1UEBxMNTW91bnRhaW4gVmlldzEcMBoGA1UE
-ChMTQWRkb25zIFRlc3QgU2lnbmluZzEkMCIGA1UEAxMbdGVzdC5hZGRvbnMuc2ln
-bmluZy5yb290LmNhMTEwLwYJKoZIhvcNAQkBFiJzZWNvcHMrc3RhZ2Vyb290YWRk
-b25zQG1vemlsbGEuY29tggRgJZg7MDMGCWCGSAGG+EIBBAQmFiRodHRwOi8vYWRk
-b25zLmFsbGl6b20ub3JnL2NhL2NybC5wZW0wTgYDVR0eBEcwRaBDMCCCHi5jb250
-ZW50LXNpZ25hdHVyZS5tb3ppbGxhLm9yZzAfgh1jb250ZW50LXNpZ25hdHVyZS5t
-b3ppbGxhLm9yZzANBgkqhkiG9w0BAQsFAAOCAgEAtGTTzcPzpcdf07kIeRs9vPMx
-qiF8ylW5L/IQ2NzT3sFFAvPW1vW1wZC0xAHMsuVyo+BTGrv+4mlD0AUR9acRfiTZ
-9qyZ3sJbyhQwJAXLKU4YpnzuFOf58T/yOnOdwpH2ky/0FuHskMyfXaAz2Az4JXJH
-TCgggqfdZNvsZ5eOnQlKoC5NadMa8oTI5sd4SyR5ANUPAtYok931MvVSz3IMbwTr
-v4PPWXdl9SGXuOknSqdY6/bS1LGvC2KprsT+PBlvVtS6YgZOH0uCgTTLpnrco87O
-ErzC2PJBA1Ftn3Mbaou6xy7O+YX+reJ6soNUV+0JHOuKj0aTXv0c+lXEAh4Y8nea
-UGhW6+MRGYMOP2NuKv8s2+CtNH7asPq3KuTQpM5RerjdouHMIedX7wpNlNk0CYbg
-VMJLxZfAdwcingLWda/H3j7PxMoAm0N+eA24TGDQPC652ZakYk4MQL/45lm0A5f0
-xLGKEe6JMZcTBQyO7ANWcrpVjKMiwot6bY6S2xU17mf/h7J32JXZJ23OPOKpMS8d
-mljj4nkdoYDT35zFuS1z+5q6R5flLca35vRHzC3XA0H/XJvgOKUNLEW/IiJIqLNi
-ab3Ao0RubuX+CAdFML5HaJmkyuJvL3YtwIOwe93RGcGRZSKZsnMS+uY5QN8+qKQz
-LC4GzWQGSCGDyD+JCVw=
+MIIB6DCCAW2gAwIBAgIUK/dKG+Rey4ifQn0ZyOc1YH38b0swCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJVGVzdCBSb290MB4XDTI1MDEwMTAwMDAwMFoXDTM1MDEwMTAw
+MDAwMFowHDEaMBgGA1UEAwwRVGVzdCBJbnRlcm1lZGlhdGUwdjAQBgcqhkjOPQIB
+BgUrgQQAIgNiAATWACmaW/2SoGotjE8ERb4T5+Ev+N96Sh1G3zGSWP1HcKlA7Zja
+eLryRaADH2oswrsYhxa7W4m7L5BEBLk1xEyiwShg9cwPr903GamaFb2qOwkcV3OD
+vW85585hCRXxPLujeDB2MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEG
+MBMGA1UdJQQMMAoGCCsGAQUFBwMDMB0GA1UdDgQWBBTCTOb+g7xX/C4T+Mme9ZcB
+IBuMDTAfBgNVHSMEGDAWgBSQOc1XQDZqb01/By8vEfwmpheN8jAKBggqhkjOPQQD
+AgNpADBmAjEA5hbib2lUHSwu/H5I+gQk1kTWf2k8yvt8sKxCkBP6us/otY8t3S+D
+5ApPnYBI878CAjEA71pa761x0wrh5IfSi6kyF85slCwF8A7aRFrmKV6hA5pfBmMD
+NNPS0dIOyt9LXoG/
 -----END CERTIFICATE-----
 -----BEGIN CERTIFICATE-----
-MIIHbDCCBVSgAwIBAgIEYCWYOzANBgkqhkiG9w0BAQwFADCBqTELMAkGA1UEBhMC
-VVMxCzAJBgNVBAgTAkNBMRYwFAYDVQQHEw1Nb3VudGFpbiBWaWV3MRwwGgYDVQQK
-ExNBZGRvbnMgVGVzdCBTaWduaW5nMSQwIgYDVQQDExt0ZXN0LmFkZG9ucy5zaWdu
-aW5nLnJvb3QuY2ExMTAvBgkqhkiG9w0BCQEWInNlY29wcytzdGFnZXJvb3RhZGRv
-bnNAbW96aWxsYS5jb20wHhcNMjEwMjExMjA0ODU5WhcNMjQxMTE0MjA0ODU5WjCB
-qTELMAkGA1UEBhMCVVMxCzAJBgNVBAgTAkNBMRYwFAYDVQQHEw1Nb3VudGFpbiBW
-aWV3MRwwGgYDVQQKExNBZGRvbnMgVGVzdCBTaWduaW5nMSQwIgYDVQQDExt0ZXN0
-LmFkZG9ucy5zaWduaW5nLnJvb3QuY2ExMTAvBgkqhkiG9w0BCQEWInNlY29wcytz
-dGFnZXJvb3RhZGRvbnNAbW96aWxsYS5jb20wggIiMA0GCSqGSIb3DQEBAQUAA4IC
-DwAwggIKAoICAQDKRVty/FRsO4Ech6EYleyaKgAueaLYfMSsAIyPC/N8n/P8QcH8
-rjoiMJrKHRlqiJmMBSmjUZVzZAP0XJku0orLKWPKq7cATt+xhGY/RJtOzenMMsr5
-eN02V3GzUd1jOShUpERjzXdaO3pnfZqhdqNYqP9ocqQpyno7bZ3FZQ2vei+bF52k
-51uPioTZo+1zduoR/rT01twGtZm3QpcwU4mO74ysyxxgqEy3kpojq8Nt6haDwzrj
-khV9M6DGPLHZD71QaUiz5lOhD9CS8x0uqXhBhwMUBBkHsUDSxbN4ZhjDDWpCmwaD
-OtbJMUJxDGPCr9qj49QESccb367OeXLrfZ2Ntu/US2Bw9EDfhyNsXr9dg9NHj5yf
-4sDUqBHG0W8zaUvJx5T2Ivwtno1YZLyJwQW5pWeWn8bEmpQKD2KS/3y2UjlDg+YM
-NdNASjFe0fh6I5NCFYmFWA73DpDGlUx0BtQQU/eZQJ+oLOTLzp8d3dvenTBVnKF+
-uwEmoNfZwc4TTWJOhLgwxA4uK+Paaqo4Ap2RGS2ZmVkPxmroB3gL5n3k3QEXvULh
-7v8Psk4+MuNWnxudrPkN38MGJo7ju7gDOO8h1jLD4tdfuAqbtQLduLXzT4DJPA4y
-JBTFIRMIpMqP9CovaS8VPtMFLTrYlFh9UnEGpCeLPanJr+VEj7ae5sc8YwIDAQAB
-o4IBmDCCAZQwDAYDVR0TBAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwFgYDVR0lAQH/
-BAwwCgYIKwYBBQUHAwMwLAYJYIZIAYb4QgENBB8WHU9wZW5TU0wgR2VuZXJhdGVk
-IENlcnRpZmljYXRlMDMGCWCGSAGG+EIBBAQmFiRodHRwOi8vYWRkb25zLm1vemls
-bGEub3JnL2NhL2NybC5wZW0wHQYDVR0OBBYEFIbYNBxOWNETXJlf2EKY7RQPGfJd
-MIHZBgNVHSMEgdEwgc6AFIbYNBxOWNETXJlf2EKY7RQPGfJdoYGvpIGsMIGpMQsw
-CQYDVQQGEwJVUzELMAkGA1UECBMCQ0ExFjAUBgNVBAcTDU1vdW50YWluIFZpZXcx
-HDAaBgNVBAoTE0FkZG9ucyBUZXN0IFNpZ25pbmcxJDAiBgNVBAMTG3Rlc3QuYWRk
-b25zLnNpZ25pbmcucm9vdC5jYTExMC8GCSqGSIb3DQEJARYic2Vjb3BzK3N0YWdl
-cm9vdGFkZG9uc0Btb3ppbGxhLmNvbYIEYCWYOzANBgkqhkiG9w0BAQwFAAOCAgEA
-nowyJv8UaIV7NA0B3wkWratq6FgA1s/PzetG/ZKZDIW5YtfUvvyy72HDAwgKbtap
-Eog6zGI4L86K0UGUAC32fBjE5lWYEgsxNM5VWlQjbgTG0dc3dYiufxfDFeMbAPmD
-DzpIgN3jHW2uRqa/MJ+egHhv7kGFL68uVLboqk/qHr+SOCc1LNeSMCuQqvHwwM0+
-AU1GxhzBWDkealTS34FpVxF4sT5sKLODdIS5HXJr2COHHfYkw2SW/Sfpt6fsOwaF
-2iiDaK4LPWHWhhIYa6yaynJ+6O6KPlpvKYCChaTOVdc+ikyeiSO6AakJykr5Gy7d
-PkkK7MDCxuY6psHj7iJQ59YK7ujQB8QYdzuXBuLLo5hc5gBcq3PJs0fLT2YFcQHA
-dj+olGaDn38T0WI8ycWaFhQfKwATeLWfiQepr8JfoNlC2vvSDzGUGfdAfZfsJJZ8
-5xZxahHoTFGS0mDRfXqzKH5uD578GgjOZp0fULmzkcjWsgzdpDhadGjExRZFKlAy
-iKv8cXTONrGY0fyBDKennuX0uAca3V0Qm6v2VRp+7wG/pywWwc5n+04qgxTQPxgO
-6pPB9UUsNbaLMDR5QPYAWrNhqJ7B07XqIYJZSwGP5xB9NqUZLF4z+AOMYgWtDpmg
-IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
+MIIBqTCCAS+gAwIBAgIUL+76zd/3UTh5OI519u5h4SnziEEwCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJVGVzdCBSb290MB4XDTI1MDEwMTAwMDAwMFoXDTM1MDEwMTAw
+MDAwMFowFDESMBAGA1UEAwwJVGVzdCBSb290MHYwEAYHKoZIzj0CAQYFK4EEACID
+YgAErxrPiujJexdNomTvk2fYq3WvmhjMFZGJS88/X5KB/heh07OrIzL5rkUy4IF1
+dLZS//76jLUg0hNmed5RPCTVPixiLzlGZiNliE+k1p6d+yLQoPOfI1EkyY//X39Y
+bSWno0IwQDAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4E
+FgQUkDnNV0A2am9NfwcvLxH8JqYXjfIwCgYIKoZIzj0EAwIDaAAwZQIwFF1YSOcV
+7V8Md/DBPhmwBRZ3nLhcGxyzkAAanwlBPHUbrI+bkzKK0TTK7iqvh5FmAjEAivZZ
+fyGY40uwWk6uOMVvXwMHwlNBC0UHP8fAH99++PczbxdDzaRBkOAus8rl35g3
 -----END CERTIFICATE-----";
-    const VALID_SIGNATURE: &str = r#"fJJcOpwdnkjEWFeHXfdOJN6GaGLuDTPGzQOxA2jn6ldIleIk6KqMhZcy2GZv2uYiGwl6DERWwpaoUfQFLyCAOcVjck1qlaaEFZGY1BQba9p99xEc9FNQ3YPPfvSSZqsw"#;
-    const VALID_CERT_EPOCH_SECONDS: u64 = 1615559719;
+    // Signature of `{"collection":"main/pioneer-study-addons","data":[],"last_modified":"1603992731957"}`
+    const VALID_SIGNATURE: &str = "2c0sTmIUJFllomNIYlZdU7UggXg0T42MFnmiWo0tb0ohBvnuj8fw_sYQEBd-_P9sg8m3MDynXJD6N86TtjwJQk3QvnI_QHarQSMuF2tN2MD4Z864vmx0qv4lW9LUdxYH";
+    // Signature of the legacy payload, without collection: `{"data":[],"last_modified":"1603992731957"}`
+    const LEGACY_SIGNATURE: &str = "pUAdFqeM7CzRkPhIBRRl5TTPjtB_Vr3CGLjcoIeQQxVFNKzbd3lSjTV0qKaZW5Z4M-6ZTIqPa8R3ZAfBGuTXcT3BkWuMK2TY7Q9lu5J9bnyVEfb05K1iLKKRVsd5C829";
+    const VALID_CERT_EPOCH_SECONDS: u64 = 1767225600; // 2026-01-01
 
     fn build_client(
         diff_records: &[RemoteSettingsRecord],
@@ -1541,6 +1516,8 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
         )
     }
 
+    // TODO(RMST-534): Verification errors will be returned as `Err`, and unverified data won't be
+    // kept in storage.
     fn run_client_sync(
         diff_records: &[RemoteSettingsRecord],
         full_records: &[RemoteSettingsRecord],
@@ -1548,22 +1525,26 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
         signatures: &[CollectionSignature],
         epoch_secs: u64,
         bucket: &str,
-    ) -> Result<()> {
-        build_client(
+    ) -> Result<(Option<Error>, Option<Vec<RemoteSettingsRecord>>)> {
+        let rs_client = build_client(
             diff_records,
             full_records,
             certificate,
             signatures,
             epoch_secs,
             bucket,
-        )
-        .sync()
+        );
+        let verification_error = rs_client.sync()?.verification_error;
+        let mut inner = rs_client.lock_inner()?;
+        let collection_url = inner.api_client.collection_url();
+        let stored_records = inner.storage.get_records(&collection_url)?;
+        Ok((verification_error, stored_records))
     }
 
     #[test]
     fn test_valid_signature() -> Result<()> {
         ensure_initialized();
-        run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1574,15 +1555,15 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .expect("Valid signature");
+        )?;
+        assert!(err.is_none(), "{err:?}");
         Ok(())
     }
 
     #[test]
     fn test_second_signature_is_valid() -> Result<()> {
         ensure_initialized();
-        run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1600,15 +1581,15 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             ],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .expect("Valid signature");
+        )?;
+        assert!(err.is_none(), "{err:?}");
         Ok(())
     }
 
     #[test]
     fn test_first_signature_has_unknown_type() -> Result<()> {
         ensure_initialized();
-        run_client_sync(
+        let (err, _) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1627,22 +1608,65 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             ],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .expect("Valid signature");
+        )?;
+        assert!(err.is_none(), "{err:?}");
         Ok(())
     }
 
     #[test]
-    fn test_valid_signature_after_retry() -> Result<()> {
+    fn test_legacy_signature_first_and_signature_with_collection_second() -> Result<()> {
+        // This is what the server sends: the legacy signature first (for older clients),
+        // and the signature of the payload that includes the collection second.
         ensure_initialized();
-        run_client_sync(
-            &[RemoteSettingsRecord {
-                id: "bad-record".to_string(),
-                last_modified: 9999,
-                deleted: true,
-                attachment: None,
-                fields: serde_json::Map::new(),
+        let (err, _) = run_client_sync(
+            &[],
+            &[],
+            VALID_CERTIFICATE,
+            &[
+                CollectionSignature {
+                    signature: LEGACY_SIGNATURE.to_string(),
+                    x5u: "http://mocked".into(),
+                    mode: "p384ecdsa".into(),
+                },
+                CollectionSignature {
+                    signature: VALID_SIGNATURE.to_string(),
+                    x5u: "http://mocked".into(),
+                    mode: "p384ecdsa".into(),
+                },
+            ],
+            VALID_CERT_EPOCH_SECONDS,
+            "main",
+        )?;
+        assert!(err.is_none(), "{err:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn test_legacy_signature_is_invalid() -> Result<()> {
+        ensure_initialized();
+        let (err, _) = run_client_sync(
+            &[],
+            &[],
+            VALID_CERTIFICATE,
+            &[CollectionSignature {
+                signature: LEGACY_SIGNATURE.to_string(),
+                x5u: "http://mocked".into(),
+                mode: "p384ecdsa".into(),
             }],
+            VALID_CERT_EPOCH_SECONDS,
+            "main",
+        )?;
+        let err = err.expect("Signature verification error");
+        assert!(matches!(err, Error::SignatureError(_)));
+        Ok(())
+    }
+
+    #[test]
+    fn test_signature_from_another_collection_is_invalid() -> Result<()> {
+        ensure_initialized();
+        // The signature was computed for `main/pioneer-study-addons`.
+        let (err, _) = run_client_sync(
+            &[],
             &[],
             VALID_CERTIFICATE,
             &[CollectionSignature {
@@ -1651,16 +1675,17 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
                 mode: "p384ecdsa".into(),
             }],
             VALID_CERT_EPOCH_SECONDS,
-            "main",
-        )
-        .expect("Valid signature");
+            "main-preview",
+        )?;
+        let err = err.expect("Signature verification error");
+        assert!(matches!(err, Error::SignatureError(_)));
         Ok(())
     }
 
     #[test]
     fn test_invalid_signature_value() -> Result<()> {
         ensure_initialized();
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1671,10 +1696,11 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(format!("{}", err), "Signature could not be verified: Signature content error: Encoded text cannot have a 6-bit remainder.");
+        assert_eq!(stored_records, Some(vec![]));
 
         Ok(())
     }
@@ -1682,7 +1708,7 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
     #[test]
     fn test_invalid_certificate_value() -> Result<()> {
         ensure_initialized();
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &[],
             &[],
             "some bad PEM content",
@@ -1693,14 +1719,15 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
 
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(
             format!("{}", err),
             "Signature could not be verified: PEM content format error: Missing PEM data"
         );
+        assert_eq!(stored_records, Some(vec![]));
 
         Ok(())
     }
@@ -1710,7 +1737,7 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
         ensure_initialized();
         let december_20_2024 = 1734651582;
 
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1721,14 +1748,15 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             }],
             december_20_2024,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
 
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(
             format!("{}", err),
             "Signature could not be verified: Certificate not yet valid or expired"
         );
+        assert_eq!(stored_records, Some(vec![]));
 
         Ok(())
     }
@@ -1744,7 +1772,7 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             attachment: None,
             fields: serde_json::Map::new(),
         }];
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &records,
             &records,
             VALID_CERTIFICATE,
@@ -1755,11 +1783,12 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             }],
             VALID_CERT_EPOCH_SECONDS,
             "main",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
 
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(format!("{}", err), "Signature could not be verified: Content signature mismatch error: NSS error: NSS error: -8182 ");
+        assert_eq!(stored_records, Some(records));
 
         Ok(())
     }
@@ -1767,7 +1796,7 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
     #[test]
     fn test_invalid_signature_invalid_signer_name() -> Result<()> {
         ensure_initialized();
-        let err = run_client_sync(
+        let (err, stored_records) = run_client_sync(
             &[],
             &[],
             VALID_CERTIFICATE,
@@ -1778,19 +1807,22 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
             }],
             VALID_CERT_EPOCH_SECONDS,
             "security-state",
-        )
-        .unwrap_err();
+        )?;
+        let err = err.expect("Signature verification error");
         assert!(matches!(err, Error::SignatureError(_)));
         assert_eq!(
             format!("{}", err),
             "Signature could not be verified: Certificate subject mismatch"
         );
+        assert_eq!(stored_records, Some(vec![]));
 
         Ok(())
     }
 
+    // TODO(RMST-534): Expected to fail until signatures are enforced, then remove `should_panic`.
     #[test]
-    fn test_get_records_sync_if_empty_verifies_signature() -> Result<()> {
+    #[should_panic(expected = "called `Result::unwrap_err()` on an `Ok` value")]
+    fn test_get_records_sync_if_empty_verifies_signature() {
         ensure_initialized();
         let rs_client = build_client(
             &[],
@@ -1811,11 +1843,9 @@ IKdcFKAt3fFrpyMhlfIKkLfmm0iDjmfmIXbDGBJw9SE=
         assert_eq!(format!("{}", err), "Signature could not be verified: Signature content error: Encoded text cannot have a 6-bit remainder.");
 
         // Unverified data was not kept in storage.
-        let mut inner = rs_client.lock_inner()?;
+        let mut inner = rs_client.lock_inner().unwrap();
         let collection_url = inner.api_client.collection_url();
-        assert_eq!(inner.storage.get_records(&collection_url)?, None);
-
-        Ok(())
+        assert_eq!(inner.storage.get_records(&collection_url).unwrap(), None);
     }
 
     #[test]
@@ -1913,7 +1943,7 @@ mod test_reset_storage {
 
     #[test]
     fn test_reset_storage_reverts_to_packaged_data() {
-        let collection_url = "http://rs.example.com/v2/buckets/main/collections/regions";
+        let collection_url = "http://rs.example.com/v2/buckets/main/collections/search-config-v2";
 
         let mut api_client = MockApiClient::new();
         api_client
@@ -1948,7 +1978,7 @@ mod test_reset_storage {
         assert_eq!(records_before[0].id, "custom-synced-record");
 
         let rs_client = RemoteSettingsClient::new_from_parts(
-            "regions".into(),
+            "search-config-v2".into(),
             storage,
             JexlFilter::new(None),
             api_client,
@@ -1965,7 +1995,7 @@ mod test_reset_storage {
         let records = records.unwrap();
         assert!(
             !records.is_empty(),
-            "Packaged regions data should not be empty"
+            "Packaged search-config-v2 data should not be empty"
         );
         assert!(
             !records.iter().any(|r| r.id == "custom-synced-record"),

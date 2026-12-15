@@ -1,13 +1,14 @@
-/* This Source Code Form is subject to the terms of the Mozilla Public
-* License, v. 2.0. If a copy of the MPL was not distributed with this
-* file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use std::collections::BTreeMap;
+
+use serde_json::json;
 
 use crate::intermediate_representation::{
     EnumDef, FeatureDef, FeatureManifest, ModuleId, ObjectDef, PropDef, TypeRef, VariantDef,
 };
-use serde_json::json;
 
 pub(crate) fn get_simple_homescreen_feature() -> FeatureManifest {
     FeatureManifest {
@@ -23,6 +24,7 @@ pub(crate) fn get_simple_homescreen_feature() -> FeatureManifest {
                     VariantDef::new("recent-explorations", "Tabs from another source"),
                     VariantDef::new("pocket", "Tabs from another source"),
                 ],
+                ..Default::default()
             },
         )]),
         obj_defs: Default::default(),
@@ -92,17 +94,16 @@ pub(crate) fn get_one_prop_feature_manifest_with_imports(
     prop: &PropDef,
     all_imports: BTreeMap<ModuleId, FeatureManifest>,
 ) -> FeatureManifest {
-    let mut fm = FeatureManifest {
+    FeatureManifest {
         enum_defs: map_from(enum_defs, |e| e.name()),
         obj_defs: map_from(obj_defs, |o| o.name()),
         all_imports,
         ..Default::default()
-    };
-    fm.add_feature(FeatureDef {
+    }
+    .with_feature(FeatureDef {
         props: vec![prop.clone()],
         ..Default::default()
-    });
-    fm
+    })
 }
 
 fn map_from<T, F, K>(list: Vec<T>, key: F) -> BTreeMap<K, T>

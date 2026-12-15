@@ -150,12 +150,12 @@ class SyncTelemetryTest {
                         assertEquals("abc123", uid.testGetValue())
                         assertEquals(now, startedAt.testGetValue()!!.asSeconds())
                         assertEquals(now + 5, finishedAt.testGetValue()!!.asSeconds())
-                        assertEquals(5, incoming["applied"].testGetValue())
-                        assertEquals(7, incoming["failed_to_apply"].testGetValue())
-                        assertEquals(2, incoming["reconciled"].testGetValue())
-                        assertEquals(14, outgoing["uploaded"].testGetValue())
-                        assertEquals(7, outgoing["failed_to_upload"].testGetValue())
-                        assertEquals(2, outgoingBatches.testGetValue())
+                        assertEquals(5U, incoming["applied"].testGetValue())
+                        assertEquals(7U, incoming["failed_to_apply"].testGetValue())
+                        assertEquals(2U, incoming["reconciled"].testGetValue())
+                        assertEquals(14U, outgoing["uploaded"].testGetValue())
+                        assertEquals(7U, outgoing["failed_to_upload"].testGetValue())
+                        assertEquals(2U, outgoingBatches.testGetValue())
                         assertNull(Sync.syncUuid.testGetValue("history-sync"))
                     }
                 }
@@ -452,12 +452,12 @@ class SyncTelemetryTest {
                         assertEquals("abc123", uid.testGetValue())
                         assertEquals(now, startedAt.testGetValue()!!.asSeconds())
                         assertEquals(now + 5, finishedAt.testGetValue()!!.asSeconds())
-                        assertEquals(5, incoming["applied"].testGetValue())
-                        assertEquals(7, incoming["failed_to_apply"].testGetValue())
-                        assertEquals(2, incoming["reconciled"].testGetValue())
-                        assertEquals(14, outgoing["uploaded"].testGetValue())
-                        assertEquals(7, outgoing["failed_to_upload"].testGetValue())
-                        assertEquals(2, outgoingBatches.testGetValue())
+                        assertEquals(5U, incoming["applied"].testGetValue())
+                        assertEquals(7U, incoming["failed_to_apply"].testGetValue())
+                        assertEquals(2U, incoming["reconciled"].testGetValue())
+                        assertEquals(14U, outgoing["uploaded"].testGetValue())
+                        assertEquals(7U, outgoing["failed_to_upload"].testGetValue())
+                        assertEquals(2U, outgoingBatches.testGetValue())
                         assertNull(Sync.syncUuid.testGetValue("logins-sync"))
                     }
                 }
@@ -731,9 +731,9 @@ class SyncTelemetryTest {
                         assertNull(incoming["applied"].testGetValue())
                         assertNull(incoming["failed_to_apply"].testGetValue())
                         assertNull(incoming["reconciled"].testGetValue())
-                        assertEquals(10, outgoing["uploaded"].testGetValue())
-                        assertEquals(5, outgoing["failed_to_upload"].testGetValue())
-                        assertEquals(1, outgoingBatches.testGetValue())
+                        assertEquals(10U, outgoing["uploaded"].testGetValue())
+                        assertEquals(5U, outgoing["failed_to_upload"].testGetValue())
+                        assertEquals(1U, outgoingBatches.testGetValue())
                         assertNull(Sync.syncUuid.testGetValue("bookmarks-sync"))
                     }
                 }
@@ -1090,12 +1090,12 @@ class SyncTelemetryTest {
                             assertEquals("abc123", uid.testGetValue())
                             assertEquals(now, startedAt.testGetValue()!!.asSeconds())
                             assertEquals(now + 5, finishedAt.testGetValue()!!.asSeconds())
-                            assertEquals(5, incoming["applied"].testGetValue())
-                            assertEquals(7, incoming["failed_to_apply"].testGetValue())
-                            assertEquals(2, incoming["reconciled"].testGetValue())
-                            assertEquals(14, outgoing["uploaded"].testGetValue())
-                            assertEquals(7, outgoing["failed_to_upload"].testGetValue())
-                            assertEquals(2, outgoingBatches.testGetValue())
+                            assertEquals(5U, incoming["applied"].testGetValue())
+                            assertEquals(7U, incoming["failed_to_apply"].testGetValue())
+                            assertEquals(2U, incoming["reconciled"].testGetValue())
+                            assertEquals(14U, outgoing["uploaded"].testGetValue())
+                            assertEquals(7U, outgoing["failed_to_upload"].testGetValue())
+                            assertEquals(2U, outgoingBatches.testGetValue())
                         }
                         Pings.historySync.submit()
                     }
@@ -1131,12 +1131,12 @@ class SyncTelemetryTest {
                             assertEquals("abc123", uid.testGetValue())
                             assertEquals(now, startedAt.testGetValue()!!.asSeconds())
                             assertEquals(now + 5, finishedAt.testGetValue()!!.asSeconds())
-                            assertEquals(5, incoming["applied"].testGetValue())
-                            assertEquals(7, incoming["failed_to_apply"].testGetValue())
-                            assertEquals(2, incoming["reconciled"].testGetValue())
-                            assertEquals(14, outgoing["uploaded"].testGetValue())
-                            assertEquals(7, outgoing["failed_to_upload"].testGetValue())
-                            assertEquals(2, outgoingBatches.testGetValue())
+                            assertEquals(5U, incoming["applied"].testGetValue())
+                            assertEquals(7U, incoming["failed_to_apply"].testGetValue())
+                            assertEquals(2U, incoming["reconciled"].testGetValue())
+                            assertEquals(14U, outgoing["uploaded"].testGetValue())
+                            assertEquals(7U, outgoing["failed_to_upload"].testGetValue())
+                            assertEquals(2U, outgoingBatches.testGetValue())
                         }
                         Pings.loginsSync.submit()
                     }
@@ -1155,9 +1155,9 @@ class SyncTelemetryTest {
                             assertNull(incoming["applied"].testGetValue())
                             assertNull(incoming["failed_to_apply"].testGetValue())
                             assertNull(incoming["reconciled"].testGetValue())
-                            assertEquals(10, outgoing["uploaded"].testGetValue())
-                            assertEquals(5, outgoing["failed_to_upload"].testGetValue())
-                            assertEquals(1, outgoingBatches.testGetValue())
+                            assertEquals(10U, outgoing["uploaded"].testGetValue())
+                            assertEquals(5U, outgoing["failed_to_upload"].testGetValue())
+                            assertEquals(1U, outgoingBatches.testGetValue())
                         }
                         Pings.bookmarksSync.submit()
                     }
@@ -1295,5 +1295,24 @@ class SyncTelemetryTest {
         assertEquals("save", events.elementAt(0).name)
         assertEquals("bookmarks,tabs", events.elementAt(0).extra!!["enabled_engines"])
         assertEquals("logins", events.elementAt(0).extra!!["disabled_engines"])
+    }
+
+    @Test
+    fun `checks received engine toggled telemetry when it should`() {
+        SyncTelemetry.processEngineToggledTelemetry("bookmarks", false, 3)
+        SyncTelemetry.processEngineToggledTelemetry("logins", true, 4)
+        val events = SyncSettings.engineToggled.testGetValue()!!
+        assertEquals(2, events.size)
+
+        assertEquals("sync_settings", events.elementAt(0).category)
+        assertEquals("engine_toggled", events.elementAt(0).name)
+        assertEquals("bookmarks", events.elementAt(0).extra!!["engine"])
+        assertEquals("false", events.elementAt(0).extra!!["enabled"])
+        assertEquals("3", events.elementAt(0).extra!!["enabled_count"])
+
+        assertEquals("engine_toggled", events.elementAt(1).name)
+        assertEquals("logins", events.elementAt(1).extra!!["engine"])
+        assertEquals("true", events.elementAt(1).extra!!["enabled"])
+        assertEquals("4", events.elementAt(1).extra!!["enabled_count"])
     }
 }

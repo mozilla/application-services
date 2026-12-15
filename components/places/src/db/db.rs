@@ -58,6 +58,7 @@ impl ConnectionInitializer for PlacesInitializer {
     }
 
     fn prepare(&self, conn: &Connection, _db_empty: bool) -> open_database::Result<()> {
+        sql_support::setup_temp_store(conn)?;
         let initial_pragmas = "
             -- The value we use was taken from Desktop Firefox, and seems necessary to
             -- help ensure good performance on autocomplete-style queries.
@@ -71,14 +72,6 @@ impl ConnectionInitializer for PlacesInitializer {
             -- for insert-heavy workloads.
             PRAGMA cipher_memory_security = false;
 
-            -- `temp_store = 2` is required on Android to force the DB to keep temp
-            -- files in memory, since on Android there's no tmp partition. See
-            -- https://github.com/mozilla/mentat/issues/505. Ideally we'd only
-            -- do this on Android, and/or allow caller to configure it.
-            -- (although see also bug 1313021, where Firefox enabled it for both
-            -- Android and 64bit desktop builds)
-            PRAGMA temp_store = 2;
-
             -- 6MiB, same as the value used for `promiseLargeCacheDBConnection` in PlacesUtils,
             -- which is used to improve query performance for autocomplete-style queries (by
             -- UnifiedComplete). Note that SQLite uses a negative value for this pragma to indicate
@@ -87,6 +80,13 @@ impl ConnectionInitializer for PlacesInitializer {
 
             -- We want foreign-key support.
             PRAGMA foreign_keys = ON;
+
+            -- We want recursive triggers (was the assumed behavior, see 
+            -- https://bugzilla.mozilla.org/show_bug.cgi?id=2084607). This will cause 
+            -- moz_bookmarks_parent_afterdelete_trigger to cascade delete similar to 
+            -- the previous FK constraint that was deleted in bug 1935797; it will also 
+            -- enforce that delete triggers fire when REPLACE INTO conflicts are resolved.
+            PRAGMA recursive_triggers = ON;
 
             -- we unconditionally want write-ahead-logging mode
             PRAGMA journal_mode=WAL;

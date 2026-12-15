@@ -8,7 +8,7 @@ use crate::{
     client::{
         config::WorkerConfig,
         error::{BackgroundWorkerError, ComponentError},
-        AdsClientInner,
+        AdsClientInner, AdsRequestOptionOverride,
     },
     mars::{
         ad_request::{AdPlacementRequest, AdRequestRelevance},
@@ -16,18 +16,9 @@ use crate::{
     },
     request::RequestQueue,
 };
-use std::{
-    collections::HashSet,
-    sync::{mpsc::SyncSender, Arc},
-    thread::JoinHandle,
-    time::Duration,
-};
+use std::{collections::HashSet, sync::Arc, thread::JoinHandle};
 
 pub const ADS_CLIENT_WORKER_THREAD_NAME: &str = "ads-client.worker";
-
-// Thread sleep delay to wait for new requests to queue before resolving them.
-// This must be a very short amount of time to ensure ads are requested near-immediately on startup.
-pub const ADS_CLIENT_WORKER_SLEEP_LENGTH_DEFAULT: Duration = Duration::from_millis(100);
 
 pub struct BackgroundWorker {
     // Worker thread is not needed to be accessed, but the handle needs to be held by the structure.
@@ -39,11 +30,7 @@ pub struct BackgroundWorker {
 
 impl BackgroundWorker {
     // Create a new worker to handle fire-and-forget requests.
-    // `worker_batch`: Batch interval, defaulting to `ADS_CLIENT_WORKER_SLEEP_LENGTH_DEFAULT ms`.
-    pub fn new(inner_client: Arc<AdsClientInner>, worker_config: WorkerConfig) -> BackgroundWorker {
-        let worker_batch = worker_config
-            .worker_batch
-            .unwrap_or(ADS_CLIENT_WORKER_SLEEP_LENGTH_DEFAULT);
+    pub fn new(inner_client: Arc<AdsClientInner>) -> BackgroundWorker {
         let request_queue = RequestQueue::new();
         let worker_request_queue = request_queue.clone();
 
@@ -51,7 +38,7 @@ impl BackgroundWorker {
         // If it fails, all fields of `BackgroundWorker` will be populated with None, and an error will be logged.
         let Some(worker_thread) = std::thread::Builder::new()
             .name(ADS_CLIENT_WORKER_THREAD_NAME.to_owned())
-            .spawn(move || worker(&inner_client, &worker_request_queue, worker_batch)).inspect_err(|err| {
+            .spawn(move || worker(&inner_client, &worker_request_queue)).inspect_err(|err| {
                 // TODO: Replace this log with telemetry.
                 error_support::error!("Failed to create ads-client worker thread `{ADS_CLIENT_WORKER_THREAD_NAME}` with: {err}");
             }).ok()
@@ -77,16 +64,10 @@ impl BackgroundWorker {
 }
 
 // Endless worker for background thread that synchronously run tasks in the order provided by the RequestQueue.
-fn worker(
-    inner_client: &Arc<AdsClientInner>,
-    request_queue: &RequestQueue,
-    batch_duration: Duration,
-) {
+fn worker(inner_client: &Arc<AdsClientInner>, request_queue: &RequestQueue) {
     loop {
         let available = request_queue.wait_available(None);
         if available {
-            // If data is available to be polled, we wait for the batching duration, to allow accumulation, then poll.
-            std::thread::sleep(batch_duration);
             if let Some(request) = request_queue.next() {
                 // TODO: Request should be logged via telemetry here.
                 if let Err(e) = request.handle_request(Arc::clone(inner_client)) {
@@ -97,10 +78,19 @@ fn worker(
     }
 }
 
+// Request dispatch structure carrying:
+// - a request type (and all related fields, such as the placements for ad requests)
+// - any option overrides provided by the dispatch (eg: any flags passed with that particular request)
+#[derive(Clone, Debug, PartialEq)]
+pub struct DispatchRequest {
+    request_type: DispatchRequestType,
+    option_overrides: AdsRequestOptionOverride,
+}
+
 // Request dispatch enum for passing different instructions to the background worker thread.
 // `RequestAds` are prefetch mechanisms that query and load data into the local cache.
 #[derive(Clone, Debug, PartialEq)]
-pub enum DispatchRequest {
+pub enum DispatchRequestType {
     Ping(PingSender),
     RecordClick {
         url: Url,
@@ -118,32 +108,36 @@ pub enum DispatchRequest {
 }
 
 impl DispatchRequest {
-    // Runs a dispatched command synchronously in it's thread.
+    pub fn new(
+        request_type: DispatchRequestType,
+        option_overrides: Option<AdsRequestOptionOverride>,
+    ) -> DispatchRequest {
+        DispatchRequest {
+            request_type,
+            option_overrides: option_overrides.unwrap_or_default(),
+        }
+    }
+
+    // Runs a dispatched command synchronously in it's thread, using the default options of the ads client, overridden with any options passed to the request.
     // The dispatched command calls the corresponding `AdsClient` synchronous method, meaning that behavior between the two is shared.
     pub fn handle_request(
         self,
         ads_client_inner: Arc<AdsClientInner>,
     ) -> Result<(), ComponentError> {
-        match self {
-            // TODO: All of the MARS options are simulated, as the refactor is required first.
-            // TODO: These need to be passed when the request options refactor is merged.
-            // TODO: This includes the `ohttp=false` flags, as well as `MARSRequestOptions::default()` in `prefetch_ads` below!
-            // TODO: The same is true for relevance: `AdsRequestRelevance::new()`
-            DispatchRequest::Ping(sender) => {
-                sender.try_send().map_err(BackgroundWorkerError::from)?
+        match self.request_type {
+            DispatchRequestType::RecordClick { url } => {
+                ads_client_inner.record_click(url, self.option_overrides.ohttp)?
             }
-            DispatchRequest::RecordClick { url } => ads_client_inner.record_click(url, false)?,
-            DispatchRequest::ReportAd { url, reason } => {
-                ads_client_inner.report_ad(url, reason, false)?
+            DispatchRequestType::ReportAd { url, reason } => {
+                ads_client_inner.report_ad(url, reason, self.option_overrides.ohttp)?
             }
-            DispatchRequest::RecordImpression { url } => {
-                ads_client_inner.record_impression(url, false)?
+            DispatchRequestType::RecordImpression { url } => {
+                ads_client_inner.record_impression(url, self.option_overrides.ohttp)?
             }
-            DispatchRequest::RequestAds { ad_requests } => {
+            DispatchRequestType::RequestAds { ad_requests } => {
                 ads_client_inner.prefetch_ads_request(
                     ad_requests.into_iter().collect(),
-                    MARSRequestOptions::default(),
-                    AdRequestRelevance::new(),
+                    self.option_overrides,
                 )?;
             }
         }

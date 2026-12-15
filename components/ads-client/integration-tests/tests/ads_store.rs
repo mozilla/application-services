@@ -5,6 +5,8 @@
 #[cfg(feature = "stateful")]
 use ads_client::ads_store::AdsStore;
 #[cfg(feature = "stateful")]
+use ads_client::bytesize::ByteSize;
+#[cfg(feature = "stateful")]
 use std::path::Path;
 
 // Deletes existing temporary dbs passed to `clear_test_dbs` to reset tests that require making them.
@@ -30,33 +32,24 @@ fn clear_test_dbs(test_db_locations: &[&'static str]) {
 fn test_bad_path_opens_memory_db() {
     clear_test_dbs(&["good_path_adsstore.db"]);
 
-    let good_path = AdsStore::builder("good_path_adsstore.db")
-        .build()
+    let good_path = AdsStore::new("good_path_adsstore.db", ByteSize::mib(1))
         .expect("Should be able to build a bad path");
     assert!(
         !good_path.is_memory().unwrap(),
         "A valid path should result in a file-based sqlite database"
     );
 
-    let bad_path = AdsStore::builder("this/is/a/test/bad/path")
-        .build()
+    let bad_path = AdsStore::new("this/is/a/test/bad/path", ByteSize::mib(1))
         .expect("Should be able to build a bad path");
     assert!(
         bad_path.is_memory().unwrap(),
         "Invalid path should result in a memory-based sqlite database"
     );
 
-    let empty_path = AdsStore::builder("").build();
+    let memory =
+        AdsStore::new(":memory:", ByteSize::mib(1)).expect("Should be able to build a memory db");
     assert!(
-        empty_path.is_err(),
-        "An empty string for a path should result in an error (because of validation step)"
+        memory.is_memory().unwrap(),
+        "`:memory:` should result in a memory-based sqlite database"
     );
-
-    let no_path = AdsStore::builder_memory()
-        .build()
-        .expect("Should be able to build a memory db");
-    assert!(
-        no_path.is_memory().unwrap(),
-        "`builder_memory` should result in a memory-based sqlite database"
-    )
 }

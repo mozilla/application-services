@@ -2,10 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use std::{ffi::OsString, path::PathBuf};
+use std::path::PathBuf;
 
 use chrono::Utc;
 use clap::{Args, Parser, Subcommand};
+
+use crate::config::{App, Channel};
 
 #[derive(Parser)]
 #[command(
@@ -15,13 +17,15 @@ use clap::{Args, Parser, Subcommand};
 pub(crate) struct Cli {
     /// The app name according to Nimbus.
     #[arg(short, long, value_name = "APP")]
-    pub(crate) app: Option<String>,
+    pub(crate) app: Option<App>,
 
     /// The channel according to Nimbus. This determines which app to talk to.
     #[arg(short, long, value_name = "CHANNEL")]
-    pub(crate) channel: Option<String>,
+    pub(crate) channel: Option<Channel>,
 
     /// The device id of the simulator, emulator or device.
+    ///
+    /// For iOS this defaults to the booted simulator.
     #[arg(short, long, value_name = "DEVICE_ID")]
     pub(crate) device_id: Option<String>,
 
@@ -176,12 +180,11 @@ pub(crate) enum CliCommand {
         list: ExperimentListArgs,
     },
 
-    /// Execute a nimbus-fml command. See
-    ///
-    /// nimbus-cli fml -- --help
-    ///
-    /// for more.
-    Fml { args: Vec<OsString> },
+    /// Execute a nimbus-fml command.
+    Fml {
+        #[command(subcommand)]
+        args: nimbus_fml::command_line::Command,
+    },
 
     /// Displays information about an experiment
     Info {
@@ -211,17 +214,7 @@ pub(crate) enum CliCommand {
     Open {
         #[command(flatten)]
         open: OpenArgs,
-
-        /// By default, the app is terminated before sending the a deeplink.
-        ///
-        /// If this flag is set, then do not terminate the app if it is already running.
-        #[arg(long, default_value = "false")]
-        no_clobber: bool,
     },
-
-    /// Start a server
-    #[cfg(feature = "server")]
-    StartServer,
 
     /// Reset the app back to its just installed state
     ResetApp,
@@ -306,45 +299,9 @@ pub(crate) struct ManifestArgs {
 
 #[derive(Args, Clone, Debug, Default)]
 pub(crate) struct OpenArgs {
-    /// Optional deeplink. If present, launch with this link.
-    #[arg(long, value_name = "DEEPLINK")]
-    pub(crate) deeplink: Option<String>,
-
     /// Resets the app back to its initial state before launching
     #[arg(long, default_value = "false")]
     pub(crate) reset_app: bool,
-
-    /// Instead of opening via adb or xcrun simctl, construct a deeplink
-    /// and put it into the pastebuffer.
-    ///
-    /// If present, then the app is not launched, so this option does not work with
-    /// `--reset-app` or passthrough arguments.
-    #[arg(long, default_value = "false")]
-    pub(crate) pbcopy: bool,
-
-    /// Instead of opening via adb or xcrun simctl, construct a deeplink
-    /// and put it into the pastebuffer.
-    ///
-    /// If present, then the app is not launched, so this option does not work with
-    /// `--reset-app` or passthrough arguments.
-    #[arg(long, default_value = "false")]
-    pub(crate) pbpaste: bool,
-
-    /// Optionally, add platform specific arguments to the adb or xcrun command.
-    ///
-    /// By default, arguments are added to the end of the command, likely to be passed
-    /// directly to the app.
-    ///
-    /// Arguments before a special placeholder `{}` are passed to
-    /// `adb am start` or `xcrun simctl launch` commands directly.
-    #[arg(last = true, value_name = "PASSTHROUGH_ARGS")]
-    pub(crate) passthrough: Vec<String>,
-
-    /// Attempt to trigger Firefox via the legacy codepath.
-    ///
-    /// This is required for some older Firefox versions.
-    #[arg(long = "legacy-open")]
-    pub(crate) legacy_open_mode: bool,
 
     /// An optional file to dump experiments into.
     ///
@@ -424,7 +381,7 @@ pub(crate) struct ExperimentListFilterArgs {
     pub(crate) enrolling_on: Option<String>,
 
     #[arg(short = 'C', long, value_name = "CHANNEL")]
-    pub(crate) channel: Option<String>,
+    pub(crate) channel: Option<Channel>,
 
     #[arg(short = 'R', long, value_name = "FLAG")]
     pub(crate) is_rollout: Option<bool>,

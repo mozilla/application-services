@@ -11,7 +11,6 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 rust-log-forwarder = { path = "../../components/support/rust-log-forwarder" }
 viaduct = { path = "../../components/viaduct", features = ["ohttp"] }
-viaduct-backend-rust = { path = "../../components/support/viaduct-backend-rust" }
 nimbus-sdk = { path = "../../components/nimbus" }
 crashtest = { path = "../../components/crashtest" }
 fxa-client = { path = "../../components/fxa-client" }
@@ -20,11 +19,11 @@ autofill = { path = "../../components/autofill" }
 push = { path = "../../components/push" }
 tabs = { path = "../../components/tabs" }
 places = { path = "../../components/places" }
-remote_settings = { path = "../../components/remote_settings", features=["telemetry-submission"] }
+remote_settings = { path = "../../components/remote_settings", features=["telemetry-submission", "telemetry-rust"] }
 suggest = { path = "../../components/suggest" }
 sync15 = { path = "../../components/sync15" }
 db-crypto = { path = "../../components/support/db-crypto" }
-error-support = { path = "../../components/support/error", features = ["glean-sym"] }
+error-support = { path = "../../components/support/error" }
 tracing-support = { path = "../../components/support/tracing" }
 sync_manager = { path = "../../components/sync_manager" }
 as-ohttp-client = { path = "../../components/as-ohttp-client" }
@@ -34,4 +33,15 @@ merino = { path = "../../components/merino" }
 context_id = { path = "../../components/context_id" }
 relay = { path = "../../components/relay" }
 ads-client = { path = "../../components/ads-client" }
-glean-sym = { version = "71", features = ["active"] }
+glean-sym = { version = "72" }
+mozilla-central-workspace-hack = { version = "0.1", features = ["megazord_ios"], optional = true }
+rc_crypto = { path = "../../components/support/rc_crypto" }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+glean-sym = { version = "72", features = ["active"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+viaduct-backend-rust = { path = "../../components/support/viaduct-backend-rust" }
+
+[features]
+mozbuild-rustlib = ["rc_crypto/mozbuild-rustlib", "viaduct/mozbuild-rustlib"]

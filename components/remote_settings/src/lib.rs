@@ -20,9 +20,15 @@ pub mod telemetry;
 pub(crate) mod jexl_filter;
 mod macros;
 
+#[cfg(feature = "telemetry-rust")]
+mod glean_metrics {
+    pub use metrics_support::remote_settings;
+}
+
 pub use client::{Attachment, RemoteSettingsRecord, RsJsonObject};
 pub use config::{BaseUrl, RemoteSettingsConfig, RemoteSettingsServer};
 pub use context::RemoteSettingsContext;
+use error::warn;
 pub use error::{trace, ApiResult, RemoteSettingsError, Result};
 pub use telemetry::{RemoteSettingsTelemetry, SyncStatus, UptakeEventExtras};
 
@@ -96,10 +102,14 @@ impl RemoteSettingsService {
 
 #[cfg_attr(feature = "telemetry-submission", uniffi::export)]
 impl RemoteSettingsService {
-    /// Set the telemetry implementation used to record Glean metrics.
-    /// This should be set to a real implementation (eg. Kotlin, Swift).
-    /// If not set, all metric recording is a no-op.
+    /// Set the telemetry implementation used to record Glean metrics (eg. Kotlin, Swift).
+    /// If `telemetry-rust` is enabled, this is not necessary and will be ignored.
     pub fn set_telemetry(&self, telemetry: Arc<dyn RemoteSettingsTelemetry>) {
+        if cfg!(feature = "telemetry-rust") {
+            // This will be the case until we record from Rust everywhere.
+            warn!("set_telemetry() ignored: metrics are recorded directly from Rust");
+            return;
+        }
         self.internal
             .set_telemetry(RemoteSettingsTelemetryWrapper::new(telemetry));
     }
@@ -189,7 +199,10 @@ impl RemoteSettingsClient {
 
     #[handle_error(Error)]
     pub fn sync(&self) -> ApiResult<()> {
-        self.internal.sync()
+        // TODO(RMST-534): Signature verification errors don't fail the sync, they are only logged.
+        // TODO(RMST-637): Report verification errors from direct syncs.
+        let _ = self.internal.sync()?;
+        Ok(())
     }
 
     #[handle_error(Error)]
