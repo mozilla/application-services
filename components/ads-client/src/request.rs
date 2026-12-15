@@ -83,6 +83,7 @@ mod tests {
     use crate::{
         mars::ad_request::AdPlacementRequest,
         request::{DispatchRequest, RequestQueue},
+        worker::DispatchRequestType,
     };
 
     fn example_request_ads_dispatch(identifiers: &[usize]) -> DispatchRequest {
@@ -94,7 +95,7 @@ mod tests {
                 placement: format!("test_placement_{id}"),
             });
         }
-        DispatchRequest::RequestAds { ad_requests }
+        DispatchRequest::new(DispatchRequestType::RequestAds { ad_requests }, None)
     }
 
     #[test]
@@ -114,9 +115,12 @@ mod tests {
         let queue_clone = queue.clone();
 
         // Check immediate result for `wait_available`
-        queue_clone.push_request(DispatchRequest::RecordClick {
-            url: Url::parse("https://example.net").unwrap(),
-        });
+        queue_clone.push_request(DispatchRequest::new(
+            DispatchRequestType::RecordClick {
+                url: Url::parse("https://example.net").unwrap(),
+            },
+            None,
+        ));
         let available = queue.wait_available(Some(Duration::from_secs(2)));
         assert!(available);
         assert!(queue.next().is_some());
@@ -125,9 +129,12 @@ mod tests {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(1));
             println!("Pushing request.");
-            queue_clone.push_request(DispatchRequest::RecordClick {
-                url: Url::parse("https://example.net").unwrap(),
-            });
+            queue_clone.push_request(DispatchRequest::new(
+                DispatchRequestType::RecordClick {
+                    url: Url::parse("https://example.net").unwrap(),
+                },
+                None,
+            ));
         });
 
         assert_eq!(queue.next(), None);
