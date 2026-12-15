@@ -6,9 +6,6 @@
 #[cfg(feature = "stateful")]
 use std::sync::mpsc::{RecvTimeoutError, TrySendError};
 
-#[cfg(feature = "stateful")]
-use std::sync::mpsc::{RecvTimeoutError, TrySendError};
-
 use crate::mars::error::{FetchAdsError, RecordClickError, RecordImpressionError, ReportAdError};
 
 #[derive(Debug, thiserror::Error)]
@@ -45,16 +42,13 @@ pub enum RequestAdsError {
 #[cfg(feature = "stateful")]
 #[derive(Debug, thiserror::Error)]
 pub enum BackgroundWorkerError {
+    #[error("Error requesting new ads from the background worker: worker closed")]
+    Closed,
+
     // TODO: If this happens, it looks like the client stays broken for the rest of its lifetime, nothing here attempts to restart the worker thread. Since this is an internal implementation detail, I'd prefer we recover from it (respawn) rather than propagate the error to the caller.
     #[error("Error sending pong back from background worker")]
     PongFailure(Box<TrySendError<()>>),
 
-    #[error("Error requesting new ads from the background worker: worker closed")]
-    Closed,
-
     #[error("Worker timed out waiting for response: {0}")]
     TimedOut(#[from] RecvTimeoutError),
-
-    #[error("Error sending pong back from background worker")]
-    PongFailure(Box<TrySendError<()>>),
 }

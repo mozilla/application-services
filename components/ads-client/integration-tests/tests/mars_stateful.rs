@@ -5,7 +5,8 @@ use ads_client::{MozAd, MozAdsImage, MozAdsSpoc, MozAdsTile};
 */
 #[cfg(feature = "stateful")]
 use ads_client::{
-    MozAdsClientBuilder, MozAdsEnvironment, MozAdsIABContent, MozAdsIABContentTaxonomy, MozAdsPlacementRequestGeneric, MozAdsRequestOptions, PlacementId,
+    MozAdsClientBuilder, MozAdsEnvironment, MozAdsIABContent, MozAdsIABContentTaxonomy,
+    MozAdsPlacementRequestWithCount, MozAdsRequestOptions, PlacementId,
 };
 #[cfg(feature = "stateful")]
 use std::sync::Arc;
@@ -18,7 +19,7 @@ fn init_backend() {
     viaduct_backend_rust::viaduct_init_backend_rust();
 }
 
-fn ad_into_image(ad : MozAd) -> Option<MozAdsImage> {
+fn ad_into_image(ad: MozAd) -> Option<MozAdsImage> {
     if let MozAd::Image(item) = ad {
         Some(item)
     } else {
@@ -26,7 +27,7 @@ fn ad_into_image(ad : MozAd) -> Option<MozAdsImage> {
     }
 }
 
-fn ad_into_spoc(ad : MozAd) -> Option<MozAdsSpoc> {
+fn ad_into_spoc(ad: MozAd) -> Option<MozAdsSpoc> {
     if let MozAd::Spoc(item) = ad {
         Some(item)
     } else {
@@ -34,7 +35,7 @@ fn ad_into_spoc(ad : MozAd) -> Option<MozAdsSpoc> {
     }
 }
 
-fn ad_into_tile(ad : MozAd) -> Option<MozAdsTile> {
+fn ad_into_tile(ad: MozAd) -> Option<MozAdsTile> {
     if let MozAd::Tile(item) = ad {
         Some(item)
     } else {
@@ -69,10 +70,10 @@ fn test_contract_image_prod_async() {
     let placement_id = PlacementId::new("mock_billboard_1");
     let client = prod_client();
     let result = client.prefetch_ads(
-        vec![MozAdsPlacementRequestGeneric {
+        vec![MozAdsPlacementRequestWithCount {
             iab_content: None,
-            placement_id: placement_id.clone(),
-            count: None,
+            placement_id: placement_id.clone().into(),
+            count: 1,
         }],
         None,
     );
@@ -94,7 +95,6 @@ fn test_contract_image_prod_async() {
     assert_eq!(result.len(), 1);
     let ad = result.into_iter().next().unwrap();
     ad_into_image(ad).expect("Received ad should be an image");
-
 }
 
 #[cfg(feature = "stateful")]
@@ -107,16 +107,19 @@ fn test_contract_image_with_categories_prod_async() {
     let placement_id = PlacementId::new("mock_billboard_1");
     let client = prod_client();
     let result = client.prefetch_ads(
-        vec![MozAdsPlacementRequestGeneric {
+        vec![MozAdsPlacementRequestWithCount {
             iab_content: Some(MozAdsIABContent {
                 category_ids: vec!["338".to_string()],
                 taxonomy: MozAdsIABContentTaxonomy::IAB3_0,
             }),
-            count: None,
-            placement_id: placement_id.clone(),
+            count: 1,
+            placement_id: placement_id.clone().into(),
         }],
         Some(MozAdsRequestOptions {
-            flags: std::collections::HashMap::from([("contextual_placement".to_string(), true)]),
+            flags: Some(std::collections::HashMap::from([(
+                "contextual_placement".to_string(),
+                true,
+            )])),
             ..Default::default()
         }),
     );
@@ -132,7 +135,7 @@ fn test_contract_image_with_categories_prod_async() {
     assert!(ping.is_ok(), "Ping failed: {:?}", ping.err());
 
     // Query
-    let result  = client.query_ads(placement_id);
+    let result = client.query_ads(placement_id);
 
     assert!(result.is_some());
     let result = result.unwrap();
@@ -153,10 +156,10 @@ fn test_contract_spoc_prod_async() {
     let placement_id = PlacementId::new("mock_spoc_1");
     let client = prod_client();
     let result = client.prefetch_ads(
-        vec![MozAdsPlacementRequestGeneric {
-            count: Some(3),
+        vec![MozAdsPlacementRequestWithCount {
+            count: 3,
             iab_content: None,
-            placement_id: placement_id.clone(),
+            placement_id: placement_id.clone().into(),
         }],
         None,
     );
@@ -192,10 +195,10 @@ fn test_contract_tile_prod_async() {
     let placement_id = PlacementId::new("mock_tile_1");
     let client = prod_client();
     let result = client.prefetch_ads(
-        vec![MozAdsPlacementRequestGeneric {
+        vec![MozAdsPlacementRequestWithCount {
             iab_content: None,
-            placement_id: placement_id.clone(),
-            count: None,
+            placement_id: placement_id.clone().into(),
+            count: 1,
         }],
         None,
     );
@@ -217,7 +220,6 @@ fn test_contract_tile_prod_async() {
     assert_eq!(result.len(), 1);
     let ad = result.into_iter().next().unwrap();
     ad_into_tile(ad).expect("Received ad should be an tile");
-
 }
 
 #[cfg(feature = "stateful")]
@@ -238,13 +240,13 @@ fn test_contract_tile_ohttp_prod_async() {
     let placement_id = PlacementId::new("mock_tile_1");
     let client = prod_client();
     let result = client.prefetch_ads(
-        vec![MozAdsPlacementRequestGeneric {
+        vec![MozAdsPlacementRequestWithCount {
             iab_content: None,
-            placement_id: placement_id.clone(),
-            count: None,
+            placement_id: placement_id.clone().into(),
+            count: 1,
         }],
         Some(MozAdsRequestOptions {
-            ohttp: true,
+            ohttp: Some(true),
             ..Default::default()
         }),
     );
@@ -269,7 +271,6 @@ fn test_contract_tile_ohttp_prod_async() {
     assert_eq!(result.len(), 1);
     let ad = result.into_iter().next().unwrap();
     ad_into_tile(ad).expect("Received ad should be an tile");
-
 }
 
 #[cfg(feature = "stateful")]
@@ -285,19 +286,20 @@ fn test_contract_multi_ad_type_prod_async() {
     let client = prod_client();
     let result = client.prefetch_ads(
         vec![
-            MozAdsPlacementRequestGeneric {
+            MozAdsPlacementRequestWithCount {
                 iab_content: None,
-                placement_id: placement_image_id.clone(),
-                count: None,
+                placement_id: placement_image_id.clone().into(),
+                count: 1,
             },
-            MozAdsPlacementRequestGeneric {
+            MozAdsPlacementRequestWithCount {
                 iab_content: None,
-                placement_id: placement_spoc_id.clone(),
-                count: Some(4),            },
-            MozAdsPlacementRequestGeneric {
+                placement_id: placement_spoc_id.clone().into(),
+                count: 4,
+            },
+            MozAdsPlacementRequestWithCount {
                 iab_content: None,
-                placement_id: placement_tile_id.clone(),
-                count: None,
+                placement_id: placement_tile_id.clone().into(),
+                count: 1,
             },
         ],
         None,

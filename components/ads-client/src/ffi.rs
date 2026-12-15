@@ -5,8 +5,6 @@
 
 pub mod error;
 pub(crate) mod telemetry;
-#[cfg(feature = "stateful")]
-use crate::ads::PlacementId;
 use crate::ads::{
     Ad, AdCallbacks, AdImage, AdImageOrSpoc, AdSpoc, AdTile, SpocFrequencyCaps, SpocRanking,
 };
@@ -563,17 +561,6 @@ impl From<&MozAdsPlacementRequestWithCount> for AdPlacementRequest {
             content: request.iab_content.as_ref().map(Into::into),
             count: request.count,
             placement: request.placement_id.clone(),
-        }
-    }
-}
-
-#[cfg(feature = "stateful")]
-impl From<&MozAdsPlacementRequestGeneric> for AdPlacementRequest {
-    fn from(request: &MozAdsPlacementRequestGeneric) -> Self {
-        Self {
-            content: request.iab_content.as_ref().map(Into::into),
-            count: request.count.unwrap_or(1),
-            placement: request.placement_id.clone().into_inner(),
         }
     }
 }

@@ -7,6 +7,8 @@
 use crate::ads::{Ad, PlacementId};
 use crate::ads::{AdImage, AdImageOrSpoc, AdSpoc, AdTile};
 #[cfg(feature = "stateful")]
+use crate::ads_store::AdsStore;
+#[cfg(feature = "stateful")]
 use crate::client::error::BackgroundWorkerError;
 use crate::http_cache::CachePolicy;
 use crate::mars::ad_request::{AdPlacementRequest, AdRequestFlags, AdRequestRelevance};
@@ -14,27 +16,16 @@ use crate::mars::ad_response::AdResponse;
 #[cfg(feature = "stateful")]
 use crate::mars::error::FetchAdsError;
 use crate::mars::error::{RecordClickError, RecordImpressionError, ReportAdError};
-#[cfg(feature = "stateful")]
-use crate::mars::MARSRequestOptions;
 use crate::mars::{MARSClient, ReportReason};
 use crate::telemetry::{self, ClientOperation};
 #[cfg(feature = "stateful")]
-use crate::worker::{self, BackgroundWorker, DispatchRequest};
-#[cfg(feature = "stateful")]
-use crate::MozAdsPlacementRequestGeneric;
-#[cfg(feature = "stateful")]
 use crate::worker::DispatchRequestType;
 #[cfg(feature = "stateful")]
-use crate::{
-    ads_store::AdsStore,
-    MozAdsPlacementRequestWithCount,
-};
+use crate::worker::{self, BackgroundWorker, DispatchRequest};
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
 use error::RequestAdsError;
 use sql_support::open_database;
 use std::collections::HashMap;
-#[cfg(feature = "stateful")]
-use std::sync::mpsc;
 use std::sync::Arc;
 #[cfg(feature = "stateful")]
 use std::time::Duration;
@@ -161,15 +152,14 @@ impl AdsClient {
     pub fn prefetch_ads_dispatch(
         &self,
         ad_requests: Vec<AdPlacementRequest>,
-            option_overrides: Option<AdsRequestOptionOverride>,
-
+        option_overrides: Option<AdsRequestOptionOverride>,
     ) -> Result<(), BackgroundWorkerError> {
         self.worker.dispatch(DispatchRequest::new(
             DispatchRequestType::RequestAds {
                 ad_requests: ad_requests.into_iter().collect(),
             },
             // TODO: Add integration test for dispatched options
-            option_overrides
+            option_overrides,
         ))?;
         Ok(())
     }
@@ -182,13 +172,14 @@ impl AdsClient {
     #[cfg(feature = "stateful")]
     pub fn ping_background_worker(
         &self,
-timeout: Option<Duration>
+        timeout: Option<Duration>,
     ) -> Result<(), BackgroundWorkerError> {
         use std::sync::mpsc;
 
         let (tx, rx) = mpsc::sync_channel(0);
         self.worker.dispatch(DispatchRequest::new(
-            DispatchRequestType::Ping(tx.into()), None
+            DispatchRequestType::Ping(tx.into()),
+            None,
         ))?;
 
         if let Some(timeout) = timeout {
@@ -488,8 +479,6 @@ impl AdsClientInner {
         response.enrich_callbacks(&request_hash);
         Ok(response)
     }
-
-    
 }
 
 /// Common request options to MARS.

@@ -6,17 +6,17 @@ use url::Url;
 
 use crate::{
     client::{
-        config::WorkerConfig,
         error::{BackgroundWorkerError, ComponentError},
         AdsClientInner, AdsRequestOptionOverride,
     },
-    mars::{
-        ad_request::{AdPlacementRequest, AdRequestRelevance},
-        MARSRequestOptions, ReportReason,
-    },
+    mars::{ad_request::AdPlacementRequest, ReportReason},
     request::RequestQueue,
 };
-use std::{collections::HashSet, sync::{Arc, mpsc::{Receiver, SyncSender}}, thread::JoinHandle};
+use std::{
+    collections::HashSet,
+    sync::{mpsc::SyncSender, Arc},
+    thread::JoinHandle,
+};
 
 pub const ADS_CLIENT_WORKER_THREAD_NAME: &str = "ads-client.worker";
 
@@ -105,7 +105,6 @@ pub enum DispatchRequestType {
     RequestAds {
         ad_requests: HashSet<AdPlacementRequest>,
     },
-    Ping(PingSender),
 }
 
 impl DispatchRequest {
@@ -143,9 +142,10 @@ impl DispatchRequest {
             }
             DispatchRequestType::Ping(sender) => {
                 sender
-                    .0.try_send(())
+                    .0
+                    .try_send(())
                     .map_err(|err| BackgroundWorkerError::PongFailure(Box::new(err)))?;
-                        }
+            }
         }
         Ok(())
     }
