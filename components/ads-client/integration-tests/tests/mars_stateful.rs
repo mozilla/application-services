@@ -19,6 +19,9 @@ fn init_backend() {
     viaduct_backend_rust::viaduct_init_backend_rust();
 }
 
+// TODO: Add tests for RecordClick, etc, or remove the functionality for it.
+
+#[cfg(feature = "stateful")]
 fn ad_into_image(ad: MozAd) -> Option<MozAdsImage> {
     if let MozAd::Image(item) = ad {
         Some(item)
@@ -27,6 +30,7 @@ fn ad_into_image(ad: MozAd) -> Option<MozAdsImage> {
     }
 }
 
+#[cfg(feature = "stateful")]
 fn ad_into_spoc(ad: MozAd) -> Option<MozAdsSpoc> {
     if let MozAd::Spoc(item) = ad {
         Some(item)
@@ -35,6 +39,7 @@ fn ad_into_spoc(ad: MozAd) -> Option<MozAdsSpoc> {
     }
 }
 
+#[cfg(feature = "stateful")]
 fn ad_into_tile(ad: MozAd) -> Option<MozAdsTile> {
     if let MozAd::Tile(item) = ad {
         Some(item)
