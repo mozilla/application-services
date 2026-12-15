@@ -240,18 +240,17 @@ impl MozAdsClient {
     pub fn query_ads(&self, placement_id: PlacementId) -> Option<Vec<MozAd>> {
         let ads = self.inner.get_stored_ads(&placement_id)?;
         // TODO: Log an error on deserialization failure here
-        Some(
-            ads.into_iter()
-                .filter_map(|ad| ad.try_into().ok())
-                .collect(),
-        )
+        Some(ads.into_iter().map(MozAd::from).collect())
     }
 
     // Pings the background worker and waits for a response back.
     // Because the background worker is synchronous, this returns if the worker is empty,
     // making it useful to wait and ensure all tasks are completed/flushed.
     #[handle_error(ComponentError)]
-    pub fn ping_background_worker(&self, timeout: Option<std::time::Duration>) -> AdsClientApiResult<()> {
+    pub fn ping_background_worker(
+        &self,
+        timeout: Option<std::time::Duration>,
+    ) -> AdsClientApiResult<()> {
         self.inner.ping_background_worker(timeout)?;
         Ok(())
     }
