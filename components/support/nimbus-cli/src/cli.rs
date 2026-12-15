@@ -16,17 +16,17 @@ use crate::config::{App, Channel};
 )]
 pub(crate) struct Cli {
     /// The app name according to Nimbus.
-    #[arg(short, long, value_name = "APP")]
+    #[arg(short, long, global = true, value_name = "APP")]
     pub(crate) app: Option<App>,
 
     /// The channel according to Nimbus. This determines which app to talk to.
-    #[arg(short, long, value_name = "CHANNEL")]
+    #[arg(short, long, global = true, value_name = "CHANNEL")]
     pub(crate) channel: Option<Channel>,
 
     /// The device id of the simulator, emulator or device.
     ///
     /// For iOS this defaults to the booted simulator.
-    #[arg(short, long, value_name = "DEVICE_ID")]
+    #[arg(short, long, global = true, value_name = "DEVICE_ID")]
     pub(crate) device_id: Option<String>,
 
     #[command(subcommand)]
