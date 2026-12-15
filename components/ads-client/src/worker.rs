@@ -16,7 +16,7 @@ use crate::{
     },
     request::RequestQueue,
 };
-use std::{collections::HashSet, sync::Arc, thread::JoinHandle};
+use std::{collections::HashSet, sync::{Arc, mpsc::{Receiver, SyncSender}}, thread::JoinHandle};
 
 pub const ADS_CLIENT_WORKER_THREAD_NAME: &str = "ads-client.worker";
 
@@ -105,6 +105,7 @@ pub enum DispatchRequestType {
     RequestAds {
         ad_requests: HashSet<AdPlacementRequest>,
     },
+    Ping(PingSender),
 }
 
 impl DispatchRequest {
@@ -140,34 +141,31 @@ impl DispatchRequest {
                     self.option_overrides,
                 )?;
             }
+            DispatchRequestType::Ping(sender) => {
+                sender
+                    .0.try_send(())
+                    .map_err(|err| BackgroundWorkerError::PongFailure(Box::new(err)))?;
+                        }
         }
         Ok(())
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct PingSender(SyncSender<()>);
-
 /// PingSender is a wrapper around SyncSender<()>.
 /// PingSender is equal to any other PingSender.
 /// (i.e.: two `DispatchCommand::Ping`, despite being pointing to two receivers, should be considered to be the same command)
-impl PartialEq for PingSender {
-    fn eq(&self, _other: &Self) -> bool {
-        true
-    }
-}
-
-impl PingSender {
-    pub fn try_send(&self) -> Result<(), BackgroundWorkerError> {
-        self.0
-            .try_send(())
-            .map_err(Box::new)
-            .map_err(BackgroundWorkerError::PongFailure)
-    }
-}
+#[derive(Debug, Clone)]
+pub struct PingSender(SyncSender<()>);
 
 impl From<SyncSender<()>> for PingSender {
     fn from(value: SyncSender<()>) -> Self {
         PingSender(value)
+    }
+}
+
+// Two PingSenders are always equivalent in DispatchRequest comparisons.
+impl PartialEq for PingSender {
+    fn eq(&self, _other: &Self) -> bool {
+        true
     }
 }

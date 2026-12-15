@@ -158,51 +158,47 @@ impl AdsClient {
     }
 
     #[cfg(feature = "stateful")]
-    #[expect(
-        dead_code,
-        reason = "`prefetch_ads_dispatch` will be called when FFI function layer is added"
-    )]
     pub fn prefetch_ads_dispatch(
         &self,
-        ad_requests: Vec<MozAdsPlacementRequestWithCount>,
+        ad_requests: Vec<AdPlacementRequest>,
+            option_overrides: Option<AdsRequestOptionOverride>,
+
     ) -> Result<(), BackgroundWorkerError> {
         self.worker.dispatch(DispatchRequest::new(
             DispatchRequestType::RequestAds {
-                ad_requests: ad_requests.into_iter().map(|x| (&x).into()).collect(),
+                ad_requests: ad_requests.into_iter().collect(),
             },
-            None,
+            // TODO: Add integration test for dispatched options
+            option_overrides
         ))?;
         Ok(())
     }
 
     #[cfg(feature = "stateful")]
-    #[expect(
-        dead_code,
-        reason = "`get_stored_ads` will be called when FFI function layer is added"
-    )]
     pub fn get_stored_ads(&self, placement_id: &PlacementId) -> Option<Vec<Ad>> {
         self.inner.get_stored_ads(placement_id)
     }
 
-        #[cfg(feature = "stateful")]
+    #[cfg(feature = "stateful")]
     pub fn ping_background_worker(
         &self,
-        timeout: Option<Duration>,
+timeout: Option<Duration>
     ) -> Result<(), BackgroundWorkerError> {
+        use std::sync::mpsc;
+
         let (tx, rx) = mpsc::sync_channel(0);
-        self.worker.dispatch(DispatchRequest::new(DispatchRequestType::Ping(tx.into()), None))?;
+        self.worker.dispatch(DispatchRequest::new(
+            DispatchRequestType::Ping(tx.into()), None
+        ))?;
 
         if let Some(timeout) = timeout {
-            // TODO: This gives a timeout error if the channel is CLOSED
             rx.recv_timeout(timeout)
                 .map_err(BackgroundWorkerError::from)?;
         } else {
             rx.recv().map_err(|_| BackgroundWorkerError::Closed)?;
         }
-
         Ok(())
     }
-
 
     #[cfg(test)]
     fn request_ads(
@@ -492,6 +488,8 @@ impl AdsClientInner {
         response.enrich_callbacks(&request_hash);
         Ok(response)
     }
+
+    
 }
 
 /// Common request options to MARS.

@@ -3,7 +3,7 @@
 * file, You can obtain one at http://mozilla.org/MPL/2.0/.
 */
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use client::error::ComponentError;
 use error_support::handle_error;
@@ -34,6 +34,9 @@ pub mod worker;
 #[cfg(feature = "stateful")]
 pub use crate::ads::PlacementId;
 pub use ffi::*;
+
+#[cfg(feature = "stateful")]
+use crate::ads::PlacementId;
 
 /// Path that makes SQLite open a private in-memory database.
 pub(crate) const IN_MEMORY_DB_PATH: &str = ":memory:";
@@ -211,6 +214,48 @@ impl MozAdsClient {
     #[uniffi::method()]
     pub fn set_request_options(&self, new_options: MozAdsRequestOptions) -> AdsClientApiResult<()> {
         self.inner.set_request_options(new_options);
+        Ok(())
+    }
+
+    // Queries the ad store for a prefetched ad(s), by placement.
+    // Returns None if no such ad exists, or it has not been prefetched yet.
+    #[handle_error(ComponentError)]
+    #[uniffi::method()]
+    pub fn query_ads(
+        &self,
+        placement_id: PlacementId
+    ) -> AdsClientApiResult<()> {
+        let ad_requests: Vec<AdPlacementRequest> = moz_ad_requests.iter().map(Into::into).collect();
+        let req_options = options.map(Into::into);
+        self.inner.prefetch_ads_dispatch(ad_requests, req_options)?;
+        Ok(())
+    }
+
+    // TODO: Need to be able to do the recordclick requests too.
+    // TODO: eiether except a hashset or make a comment that order isn't used
+
+    /// Requests one tile ad per placement. The result is keyed by
+    /// `placement_id` and leaves out placements with no ad.
+    #[handle_error(ComponentError)]
+    #[uniffi::method(default(options = None))]
+    pub fn prefetch_ads(
+        &self,
+        moz_ad_requests: Vec<MozAdsPlacementRequestWithCount>,
+        options: Option<MozAdsRequestOptions>,
+    ) -> AdsClientApiResult<()> {
+        let ad_requests: Vec<AdPlacementRequest> = moz_ad_requests.iter().map(Into::into).collect();
+        let req_options = options.map(Into::into);
+        self.inner.prefetch_ads_dispatch(ad_requests, req_options)?;
+        Ok(())
+    }
+
+    // Pings the background worker and waits for a response back, for use in tests.
+    // Because the background worker is synchronous, this returns if the worker is empty,
+    // making it useful for integration tests to wait until all tasks have completed.
+    // TODO: May not be desired as it's mostly test-only.
+    #[handle_error(ComponentError)]
+    pub fn ping_background_worker(&self, timeout: Option<Duration>) -> AdsClientApiResult<()> {
+        self.inner.ping_background_worker(timeout)?;
         Ok(())
     }
 }
