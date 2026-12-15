@@ -101,12 +101,15 @@ struct RemoteSettingsClientConfig {
     context: Option<RemoteSettingsContext>,
 }
 
-// To initially download the dump (and attachments, if any), run:
+// To initially download the dump, run:
 //   $ cargo remote-settings dump-get --bucket main --collection-name <collection name>
 //
 // Then add the entry here.
 //
-// For subsequent updates, run the command above again.
+// Collections are updated approximately weekly, see the "Update Remote Settings Dumps"
+// workflow, but can be updated manually with `cargo remote-settings dump-sync`.
+//
+// For attachments, see below.
 impl<C: ApiClient> RemoteSettingsClient<C> {
     // One line per bucket + collection
     packaged_collections! {
@@ -119,18 +122,32 @@ impl<C: ApiClient> RemoteSettingsClient<C> {
         ("main", "translations-wasm"),
     }
 
-    // You have to specify
-    // - bucket + collection_name: ("main", "regions")
-    // - One line per file you want to add (e.g. "world")
+    // A list of which collections to package attachments for, and the attachments to package.
+    // The collection must also be listed in `packaged_collections!` above.
     //
-    // This will automatically also include the NAME.meta.json file
-    // for internal validation against hash and size
+    // dump-sync will respect the `all` label on attachments:
     //
-    // The entries line up with the `Attachment::filename` field,
-    // and check for the folder + name in
-    // `remote_settings/dumps/{bucket}/attachments/{collection}/{filename}
+    // - `("main", "search-config-icons") => all [...]` is expected to always package every attachment in the collection, and
+    //   dump-sync will maintain that list.
+    // - `("main", "translations-wasm") => [...]` will package only the listed attachment. dump-sync will only keep
+    //   them up to date. It will not add new attachments. It will fail if an old one is removed from the server but not
+    //   from the list.
+    //
+    // To start packaging attachments for a collection:
+    //
+    // - When packaging every attachment, add `("main", "<collection name>") => all []`, then run
+    //   `cargo remote-settings dump-sync` (or `dump-get`), which will fill in the list.
+    // - When packaging specific attachments, add `("main", "<collection name>") => []`, then run:
+    //     $ cargo remote-settings dump-get --bucket main --collection-name <collection name> --attachment <record id>
+    //   `--attachment` can be repeated. It downloads the attachment, then adds it to the list.
+    //   Don't add record ids to the list by hand: the build fails until their files exist, and
+    //   then the command to download them can't be built.
+    //
+    // Each entry is a record id. This includes both the attachment and its
+    // `{id}.meta.json` file (used to validate the hash and size) from
+    // `remote_settings/dumps/{bucket}/attachments/{collection}/`.
     packaged_attachments! {
-        ("main", "search-config-icons") => [
+        ("main", "search-config-icons") => all [
             "001500a9-1a6c-3f5a-ba15-a5f5a075d256",
             "06cf7432-efd7-f244-927b-5e423005e1ea",
             "0a57b0cf-34f0-4d09-96e4-dbd6e3355410",
@@ -997,6 +1014,82 @@ mod test_new_client {
             endpoints.changeset_url.to_string(),
             "http://rs.example.com/v2/buckets/main/collections/test-collection/changeset",
         );
+    }
+}
+
+#[cfg(test)]
+mod test_packaged_attachments {
+    use super::*;
+    use std::collections::HashMap;
+
+    type Client = RemoteSettingsClient<ViaductApiClient>;
+
+    /// Checks that each attachment in `packaged_attachments!` matches a record
+    /// in the packaged collection, and that `all` entries list every
+    /// attachment in the collection.
+    #[test]
+    fn test_packaged_attachments_match_dumps() {
+        for (collection, mode, filenames) in Client::PACKAGED_ATTACHMENT_LISTS {
+            assert!(
+                matches!(*mode, "" | "all"),
+                "{collection}: unknown keyword `{mode}` in packaged_attachments!"
+            );
+            let data = Client::get_packaged_data(collection).unwrap_or_else(|| {
+                panic!(
+                    "{collection} is in packaged_attachments!, so must be in packaged_collections!"
+                )
+            });
+            let data: CollectionData = serde_json::from_str(data).unwrap();
+            let attachments: HashMap<&str, &Attachment> = data
+                .data
+                .iter()
+                .filter_map(|r| Some((r.id.as_str(), r.attachment.as_ref()?)))
+                .collect();
+
+            for filename in *filenames {
+                let attachment = attachments.get(filename).unwrap_or_else(|| {
+                    panic!("{collection}: no record {filename} with an attachment")
+                });
+                let (bytes, manifest) = Client::get_packaged_attachment(collection, filename)
+                    .expect("listed attachments are packaged");
+                let manifest: serde_json::Value = serde_json::from_str(manifest).unwrap();
+                assert_eq!(
+                    manifest["hash"], attachment.hash,
+                    "{collection}/{filename}: meta.json hash"
+                );
+                assert_eq!(
+                    manifest["size"], attachment.size,
+                    "{collection}/{filename}: meta.json size"
+                );
+                assert_eq!(
+                    bytes.len() as u64,
+                    attachment.size,
+                    "{collection}/{filename}: size"
+                );
+                assert_eq!(
+                    format!("{:x}", Sha256::digest(bytes)),
+                    attachment.hash,
+                    "{collection}/{filename}: hash"
+                );
+            }
+
+            if *mode == "all" {
+                let missing: Vec<&&str> = attachments
+                    .keys()
+                    .filter(|id| !filenames.contains(id))
+                    .collect();
+                let extra: Vec<&&str> = filenames
+                    .iter()
+                    .filter(|f| !attachments.contains_key(*f))
+                    .collect();
+                assert!(
+                    missing.is_empty() && extra.is_empty(),
+                    "{collection}: the packaged attachments don't match the collection \
+                     (missing: {missing:?}, extra: {extra:?}). \
+                     Run `cargo remote-settings dump-sync` to update them."
+                );
+            }
+        }
     }
 }
 
