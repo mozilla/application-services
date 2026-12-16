@@ -49,7 +49,6 @@ fn ad_into_tile(ad: MozAd) -> Option<MozAdsTile> {
 
 #[cfg(feature = "stateful")]
 fn prod_client() -> ads_client::MozAdsClient {
-    // `store_config` not set here, so a memory-db AdsStore fallback happens (ideal for these tests).
     Arc::new(MozAdsClientBuilder::new())
         .environment(MozAdsEnvironment::Prod)
         .build()

@@ -216,9 +216,6 @@ impl MozAdsClient {
 #[cfg(feature = "stateful")]
 #[uniffi::export]
 impl MozAdsClient {
-    // TODO: Need to be able to do the recordclick requests too.
-    // TODO: eiether except a hashset or make a comment that order isn't used
-
     /// Requests one tile ad per placement. The result is keyed by
     /// `placement_id` and leaves out placements with no ad.
     #[handle_error(ComponentError)]
@@ -239,7 +236,6 @@ impl MozAdsClient {
     #[uniffi::method()]
     pub fn query_ads(&self, placement_id: PlacementId) -> Option<Vec<MozAd>> {
         let ads = self.inner.get_stored_ads(&placement_id)?;
-        // TODO: Log an error on deserialization failure here
         Some(ads.into_iter().map(MozAd::from).collect())
     }
 

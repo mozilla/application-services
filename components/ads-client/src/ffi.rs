@@ -233,13 +233,6 @@ pub struct MozAdsStoreConfig {
     pub db_path: String,
 }
 
-/// The worker for running ads requests in the background.
-#[derive(Clone, uniffi::Record)]
-pub struct MozWorkerConfig {
-    /// After receiving a request, the worker will wait for this long to accumulate requests before sending a batch.
-    pub worker_batch: Option<Duration>,
-}
-
 /// IAB content categories, in one taxonomy version.
 #[derive(Debug, PartialEq, uniffi::Record)]
 pub struct MozAdsContentCategory {

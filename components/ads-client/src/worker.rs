@@ -153,7 +153,7 @@ impl DispatchRequest {
 
 /// PingSender is a wrapper around SyncSender<()>.
 /// PingSender is equal to any other PingSender.
-/// (i.e.: two `DispatchCommand::Ping`, despite being pointing to two receivers, should be considered to be the same command)
+/// (i.e.: two `DispatchRequest::Ping`, despite being pointing to two receivers, should be considered to be the same command)
 #[derive(Debug, Clone)]
 pub struct PingSender(SyncSender<()>);
 
