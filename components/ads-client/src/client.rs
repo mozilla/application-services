@@ -258,6 +258,9 @@ impl AdsClientInner {
         click_url: Url,
         ohttp: Option<bool>,
     ) -> Result<(), RecordClickError> {
+        // TODO: record_click will require a stateful implementation that is branched on cfg!(feature = "stateful"), + tests.
+        // (This will be either sync, by waiting for the response from the background worker, or fire-and-forget).
+
         // TODO: Re-enable cache invalidation behind a Nimbus experiment.
         // The mobile team has requested this be temporarily disabled.
         // let mut click_url = click_url.clone();
@@ -279,6 +282,9 @@ impl AdsClientInner {
         impression_url: Url,
         ohttp: Option<bool>,
     ) -> Result<(), RecordImpressionError> {
+        // TODO: record_impression will require a stateful implementation that is branched on cfg!(feature = "stateful"), + tests.
+        // (This will be either sync, by waiting for the response from the background worker, or fire-and-forget).
+
         // TODO: Re-enable cache invalidation behind a Nimbus experiment.
         // The mobile team has requested this be temporarily disabled.
         // let mut impression_url = impression_url.clone();
@@ -324,6 +330,9 @@ impl AdsClientInner {
         reason: ReportReason,
         ohttp: Option<bool>,
     ) -> Result<(), ReportAdError> {
+        // TODO: report_ad will require a stateful implementation that is branched on cfg!(feature = "stateful"), + tests.
+        // (This will be either sync, by waiting for the response from the background worker, or fire-and-forget).
+
         self.client
             .report_ad(report_url, reason, ohttp)
             .inspect_err(|e| {
