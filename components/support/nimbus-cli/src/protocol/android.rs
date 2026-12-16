@@ -57,6 +57,14 @@ impl AndroidApp {
                     args.push(escaped_json.into());
                 }
 
+                Some(LaunchAction::DumpClient { include_database }) => {
+                    args.extend(["--ez", "dump-client", "true"].map(Into::into));
+
+                    if include_database {
+                        args.extend(["--ez", "dump-client-db", "true"].map(Into::into));
+                    }
+                }
+
                 Some(LaunchAction::EvalJexl(expr)) => {
                     let escaped = format!("'{}'", expr.replace('\'', "&apos;"));
                     args.extend(["--es", "eval-jexl"].map(Into::into));
@@ -130,7 +138,7 @@ impl AndroidApp {
         Ok(true)
     }
 
-    pub fn try_capture_jexl_result_logs(&self) -> Result<Vec<u8>> {
+    pub fn try_capture_output(&self) -> Result<Vec<u8>> {
         Ok(self
             .adb()
             .args([
@@ -144,6 +152,16 @@ impl AndroidApp {
             ])
             .output()?
             .stdout)
+    }
+
+    pub fn copy_file_from_device(&self, device_path: &str, path: &Path) -> Result<()> {
+        let output = self.adb().args(["pull", device_path]).arg(path).output()?;
+
+        if !output.status.success() {
+            bail!("Failed to copy `{device_path}'");
+        }
+
+        Ok(())
     }
 
     pub fn clear_logs(&self) -> Result<()> {
