@@ -6,6 +6,7 @@
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
+use super::flags::AdsClientFlags;
 use super::AdsClient;
 #[cfg(feature = "stateful")]
 use crate::ads_store::{AdsStore, AdsStoreError};
@@ -34,6 +35,7 @@ pub(crate) struct AdsClientBuilder {
     cache_db_path: Option<String>,
     cache_default_ttl: Option<Duration>,
     cache_max_size: Option<ByteSize>,
+    enabled_flags: Vec<String>,
     environment: Option<Environment>,
     #[cfg(feature = "stateful")]
     store_db_path: Option<String>,
@@ -71,6 +73,7 @@ impl AdsClientBuilder {
         );
         AdsClient::new(
             client,
+            AdsClientFlags::new(&self.enabled_flags),
             #[cfg(feature = "stateful")]
             ads_store,
         )
@@ -88,6 +91,11 @@ impl AdsClientBuilder {
 
     pub(crate) fn cache_max_size(&mut self, max_size: Option<ByteSize>) -> &mut Self {
         self.cache_max_size = max_size;
+        self
+    }
+
+    pub(crate) fn enabled_flags(&mut self, enabled_flags: Vec<String>) -> &mut Self {
+        self.enabled_flags = enabled_flags;
         self
     }
 
@@ -232,6 +240,17 @@ mod tests {
             .cache_db_path("  ".to_string())
             .http_cache_settings();
         assert_eq!(db_path, IN_MEMORY_DB_PATH);
+    }
+
+    #[test]
+    fn test_enabled_flags_reach_the_client() {
+        let client = AdsClientBuilder::default().build();
+        assert_eq!(client.inner.flags, AdsClientFlags::default());
+
+        let client = AdsClientBuilder::default()
+            .enabled_flags(vec!["test_flag".to_string(), "unknown".to_string()])
+            .build();
+        assert!(client.inner.flags.test_flag);
     }
 
     #[cfg(feature = "stateful")]

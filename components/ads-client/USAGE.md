@@ -38,6 +38,7 @@ Every setting is optional:
 
 | Setting       | What it does                                                                                                          | More                                   |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `enabledFlags` | Client feature flags to turn on, for gradual rollouts: pass your Nimbus `enabled-flags` value unchanged. Unknown flags are ignored. |                                        |
 | `environment` | Which MARS environment to talk to. Defaults to Prod, and outside a dev build it can only ever be Prod.                |                                        |
 | `cacheConfig` | Where and how much to cache. Without it, nothing is cached.                                                           | [Cache responses](#5-cache-responses)  |
 | `telemetry`   | Where the client's metrics go. Without it, none are recorded.                                                         | [Record telemetry](#6-record-telemetry) |
@@ -48,6 +49,7 @@ Every setting is optional:
 
 ```kotlin
 class MozAdsClientBuilder {
+    fun enabledFlags(enabledFlags: List<String>): MozAdsClientBuilder
     fun environment(environment: MozAdsEnvironment): MozAdsClientBuilder
     fun cacheConfig(cacheConfig: MozAdsCacheConfig): MozAdsClientBuilder
     fun telemetry(telemetry: MozAdsTelemetry): MozAdsClientBuilder
@@ -58,6 +60,7 @@ class MozAdsClientBuilder {
 
 ```swift
 class MozAdsClientBuilder {
+    func enabledFlags(enabledFlags: [String]) -> MozAdsClientBuilder
     func environment(environment: MozAdsEnvironment) -> MozAdsClientBuilder
     func cacheConfig(cacheConfig: MozAdsCacheConfig) -> MozAdsClientBuilder
     func telemetry(telemetry: MozAdsTelemetry) -> MozAdsClientBuilder
@@ -68,6 +71,7 @@ class MozAdsClientBuilder {
 
 ```javascript
 MozAdsClientBuilder()                  // → MozAdsClientBuilder
+builder.enabledFlags(enabledFlags)     // string[] → MozAdsClientBuilder
 builder.environment(environment)       // MozAdsEnvironment → MozAdsClientBuilder
 builder.cacheConfig(cacheConfig)       // MozAdsCacheConfig → MozAdsClientBuilder
 builder.telemetry(telemetry)           // MozAdsTelemetry → MozAdsClientBuilder

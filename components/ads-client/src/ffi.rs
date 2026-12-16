@@ -151,6 +151,14 @@ impl MozAdsClientBuilder {
         self
     }
 
+    /// Client feature flags to enable, for gradual rollouts through Nimbus:
+    /// pass the app's Nimbus `enabled-flags` value unchanged. Unknown flags
+    /// are ignored. Defaults to none.
+    pub fn enabled_flags(self: Arc<Self>, enabled_flags: Vec<String>) -> Arc<Self> {
+        self.0.lock().builder.enabled_flags(enabled_flags);
+        self
+    }
+
     /// Sets defaults for request-level options (OHTTP, etc.). These are overridable on a per-request basis.
     /// Each new request is another patch (eg: calling this repeatedly for each individual setting, or
     /// calling it once with all of them, should result in the same behavior).

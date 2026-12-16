@@ -23,6 +23,7 @@ use crate::{
 };
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
 use error::RequestAdsError;
+use flags::AdsClientFlags;
 use sql_support::open_database;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -31,6 +32,7 @@ use uuid::Uuid;
 
 pub(crate) mod builder;
 pub(crate) mod error;
+pub(crate) mod flags;
 
 const DEFAULT_ROTATION_DAYS: u8 = 3;
 
@@ -45,15 +47,22 @@ pub struct AdsClientInner {
     ads_store: Arc<Option<AdsStore>>,
     client: MARSClient,
     context_id_component: ContextIDComponent,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "not read until a flag gates a feature")
+    )]
+    flags: AdsClientFlags,
 }
 
 impl AdsClient {
     pub(crate) fn new(
         client: MARSClient,
+        flags: AdsClientFlags,
         #[cfg(feature = "stateful")] ads_store: Option<AdsStore>,
     ) -> Self {
         let inner = Arc::new(AdsClientInner::new(
             client,
+            flags,
             #[cfg(feature = "stateful")]
             ads_store,
         ));
@@ -185,6 +194,7 @@ impl AdsClient {
 impl AdsClientInner {
     pub(crate) fn new(
         client: MARSClient,
+        flags: AdsClientFlags,
         #[cfg(feature = "stateful")] ads_store: Option<AdsStore>,
     ) -> Self {
         let context_id_component = ContextIDComponent::new(
@@ -200,6 +210,7 @@ impl AdsClientInner {
             ads_store: Arc::new(ads_store),
             client,
             context_id_component,
+            flags,
         }
     }
 
@@ -537,6 +548,7 @@ mod tests {
                 false,
                 Box::new(DefaultContextIdCallback),
             ),
+            flags: AdsClientFlags::default(),
         });
         AdsClient {
             inner: inner.clone(),
