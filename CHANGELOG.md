@@ -82,6 +82,10 @@
 - `nimbus-cli open` now works correctly on Android. ([#7849](https://github.com/mozilla/application-services/pull/7849))
 - `nimbus-cli enroll`, `nimbus-cli apply-file`, and `nimbus-cli eval-jexl` should now work across older and newer versions of adb. ([#7889](https://github.com/mozilla/application-services/pull/7889))
 
+### Logins
+
+- Fixed a crash while syncing logins on Windows when a stored login has a timestamp past the year ~30828. Sync now compares local timestamps as durations since the Unix epoch instead of `SystemTime`, whose range is platform-dependent. ([bug 2106022](https://bugzilla.mozilla.org/show_bug.cgi?id=2106022))
+
 # v163.0 (_2026-12-02_)
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v162.0...v163.0)
