@@ -56,6 +56,7 @@
 ### Firefox Accounts
 * The FxA client checks for deleted accounts in the `CheckAuthorizationStatus` event and transitions
   to the `Disconnected` state if so.
+* The FxA client now re-requests previous scopes when re-authenticating.
 
 ### Nimbus
 
