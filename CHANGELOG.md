@@ -37,6 +37,12 @@
 - Content signatures are now verified against a payload that includes the collection identifier (`"{bid}/{cid}"`), binding signatures to their collection. ([remote-settings#1650](https://github.com/mozilla/remote-settings/pull/1650))
 - Upgraded `canonical_json` to 0.7.0, which sorts object keys regardless of `serde_json`'s `preserve_order` feature.
 
+## 🔧 What's Fixed 🔧
+
+### Logins
+
+- Fixed a crash while syncing logins on Windows when a stored login has a timestamp past the year ~30828. Sync now compares local timestamps as durations since the Unix epoch instead of `SystemTime`, whose range is platform-dependent. ([bug 2106022](https://bugzilla.mozilla.org/show_bug.cgi?id=2106022))
+
 # v162.0 (_2026-11-19_)
 
 [Full Changelog](https://github.com/mozilla/application-services/compare/v161.0...v162.0)
