@@ -26,6 +26,10 @@
 
 ## ✨ What's New ✨
 
+### Tabs
+
+- Remote clients whose tabs haven't changed for more than 180 days are now removed on every sync, including syncs with nothing to download and desktop's quick-write. Previously they were only removed when tabs records were downloaded, so they could stay indefinitely if no other device was syncing tabs. Pending "close tab" requests are still resolved when a device's record arrives ([#7793](https://github.com/mozilla/application-services/pull/7793)).
+
 ### Nimbus
 
 - nimbus-cli now supports physical iOS devices. This support is limited to arm64 macOS and requires XCode 27+. ([#7854](https://github.com/mozilla/application-services/pull/7854))
