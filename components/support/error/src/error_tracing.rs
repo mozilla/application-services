@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use crate::glean_metrics;
+use crate::{glean_metrics, test_counters};
 use parking_lot::Mutex;
 
 static GLOBALS: Mutex<Globals> = Mutex::new(Globals::new());
@@ -46,6 +46,7 @@ pub fn report_error(type_name: String, message: String) {
     glean_metrics::rust_component_errors::details.set(message);
     glean_metrics::rust_component_errors::breadcrumbs.set(breadcrumbs);
     glean_metrics::rust_component_errors.submit(None);
+    test_counters::increment_error_ping_count();
 }
 
 pub fn report_breadcrumb(message: String, module: String, line: u32, column: u32) {
