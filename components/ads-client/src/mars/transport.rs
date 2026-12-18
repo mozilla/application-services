@@ -58,9 +58,7 @@ impl MARSTransport {
         let client = Self::client_for(ohttp)?;
         if let Some(cache) = self.http_cache.as_ref() {
             let (response, outcomes) = cache.send_with_policy(&client, request, policy)?;
-            for outcome in &outcomes {
-                telemetry::record_http_cache_outcome(outcome);
-            }
+            telemetry::record_http_cache_outcomes(policy, &outcomes);
             HTTPError::check(&response)?;
             Ok(response)
         } else {

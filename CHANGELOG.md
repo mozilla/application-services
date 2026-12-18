@@ -45,6 +45,7 @@
 
 - Errors now also go through error-support. A network failure or timeout is counted in `expected_failures` under `ads-client`. Every other error is reported in the `rust-component-errors` ping, named after where it happened: `ads-client-<operation>` for the errors a method returns (e.g. `ads-client-request-ads`), and for the errors handled internally `ads-client-build-cache`, `ads-client-open-cache-file`, `ads-client-cache-lookup` (and `-store`, `-cleanup`, `-trim`), `ads-client-build-ads-store`, `ads-client-open-ads-store-file`, `ads-client-invalid-ad-item` and `ads-client-unexpected-ad-kind`. The existing error metrics are still recorded.
 - A new request option `supports_redirect_ads` is added that is forwarded to MARS. This defaults to false (which doesn't get forwarded).
+- New metrics recorded straight from Rust through metrics-support, next to the existing ones: `ads_client.request_success_rate`, `click_success_rate`, `impression_success_rate`, `report_success_rate`, `fill_rate`, `invalid_ad_rate`, `cache_hit_rate`, `request_duration_direct`, `request_duration_ohttp`, `client_created` and `context_id_lifetime`. They are defined in `components/ads-client/rust_metrics.yaml`.
 
 ### Android
 

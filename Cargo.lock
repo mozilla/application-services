@@ -24,6 +24,7 @@ dependencies = [
  "chrono",
  "context_id",
  "error-support",
+ "metrics-support",
  "mockito",
  "once_cell",
  "parking_lot",

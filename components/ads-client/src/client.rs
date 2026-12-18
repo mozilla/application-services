@@ -21,7 +21,7 @@ use crate::{
     worker::{self, BackgroundWorker, DispatchRequest},
     MozAdsPlacementRequestWithCount,
 };
-use context_id::{ContextIDComponent, DefaultContextIdCallback};
+use context_id::ContextIDComponent;
 use error::RequestAdsError;
 use sql_support::open_database;
 use std::collections::HashMap;
@@ -191,7 +191,7 @@ impl AdsClientInner {
             &Uuid::new_v4().to_string(),
             0,
             cfg!(test),
-            Box::new(DefaultContextIdCallback),
+            Box::new(telemetry::ContextIdLifetime::default()),
         );
 
         telemetry::record_client_operation(ClientOperation::New);
@@ -535,7 +535,7 @@ mod tests {
                 &Uuid::new_v4().to_string(),
                 0,
                 false,
-                Box::new(DefaultContextIdCallback),
+                Box::new(context_id::DefaultContextIdCallback),
             ),
         });
         AdsClient {
