@@ -304,7 +304,7 @@ Every ad carries what you need to render it and where to send its events:
 
 ```kotlin
 data class MozAdsTile(
-    val blockKey: String,
+    val blockKey: String?,
     val callbacks: MozAdsCallbacks,
     val format: String,
     val imageUrl: String,
@@ -314,7 +314,7 @@ data class MozAdsTile(
 
 data class MozAdsImage(
     val altText: String?,
-    val blockKey: String,
+    val blockKey: String?,
     val callbacks: MozAdsCallbacks,
     val format: String,
     val imageUrl: String,
@@ -322,7 +322,7 @@ data class MozAdsImage(
 )
 
 data class MozAdsSpoc(
-    val blockKey: String,
+    val blockKey: String?,
     val callbacks: MozAdsCallbacks,
     val caps: MozAdsSpocFrequencyCaps,
     val domain: String,
@@ -350,7 +350,7 @@ data class MozAdsSpocRanking(
 
 ```swift
 struct MozAdsTile {
-    let blockKey: String
+    let blockKey: String?
     let callbacks: MozAdsCallbacks
     let format: String
     let imageUrl: String
@@ -360,7 +360,7 @@ struct MozAdsTile {
 
 struct MozAdsImage {
     let altText: String?
-    let blockKey: String
+    let blockKey: String?
     let callbacks: MozAdsCallbacks
     let format: String
     let imageUrl: String
@@ -368,7 +368,7 @@ struct MozAdsImage {
 }
 
 struct MozAdsSpoc {
-    let blockKey: String
+    let blockKey: String?
     let callbacks: MozAdsCallbacks
     let caps: MozAdsSpocFrequencyCaps
     let domain: String
@@ -388,7 +388,7 @@ struct MozAdsSpocFrequencyCaps {
 }
 
 struct MozAdsSpocRanking {
-    let priority: UInt32
+    let priority: Int32
     let personalizationModels: [String: UInt32]
     let itemScore: Double
 }
@@ -397,7 +397,7 @@ struct MozAdsSpocRanking {
 ```javascript
 /**
  * @typedef {Object} MozAdsTile
- * @property {string} blockKey
+ * @property {string|null} blockKey
  * @property {MozAdsCallbacks} callbacks
  * @property {string} format
  * @property {string} imageUrl
@@ -408,7 +408,7 @@ struct MozAdsSpocRanking {
 /**
  * @typedef {Object} MozAdsImage
  * @property {string|null} altText
- * @property {string} blockKey
+ * @property {string|null} blockKey
  * @property {MozAdsCallbacks} callbacks
  * @property {string} format
  * @property {string} imageUrl
@@ -417,7 +417,7 @@ struct MozAdsSpocRanking {
 
 /**
  * @typedef {Object} MozAdsSpoc
- * @property {string} blockKey
+ * @property {string|null} blockKey
  * @property {MozAdsCallbacks} callbacks
  * @property {MozAdsSpocFrequencyCaps} caps
  * @property {string} domain
