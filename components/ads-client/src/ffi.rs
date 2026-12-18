@@ -4,6 +4,7 @@
 */
 
 pub mod error;
+mod nimbus;
 pub(crate) mod telemetry;
 use crate::ads::{
     AdCallbacks, AdImage, AdImageOrSpoc, AdSpoc, AdTile, SpocFrequencyCaps, SpocRanking,
@@ -105,6 +106,7 @@ pub struct MozAdsClientBuilder(Mutex<MozAdsClientBuilderInner>);
 #[derive(Default)]
 struct MozAdsClientBuilderInner {
     builder: AdsClientBuilder,
+    nimbus_config: MozAdsNimbusConfig,
     telemetry: Option<Arc<dyn MozAdsTelemetry>>,
 }
 
@@ -131,8 +133,14 @@ impl MozAdsClientBuilder {
         if let Some(callback) = inner.telemetry.take() {
             telemetry::install(callback);
         }
+        let MozAdsClientBuilderInner {
+            builder,
+            nimbus_config,
+            ..
+        } = &mut *inner;
+        nimbus_config.apply_to(builder);
         MozAdsClient {
-            inner: Arc::new(inner.builder.build()),
+            inner: Arc::new(builder.build()),
         }
     }
 
@@ -165,6 +173,14 @@ impl MozAdsClientBuilder {
     /// The MARS environment to send requests to. Defaults to production.
     pub fn environment(self: Arc<Self>, environment: MozAdsEnvironment) -> Arc<Self> {
         self.0.lock().builder.environment(environment.into());
+        self
+    }
+
+    /// Settings driven by Nimbus, for experiments and gradual rollouts. They
+    /// override the other settings, whatever the call order. See
+    /// [`MozAdsNimbusConfig`].
+    pub fn nimbus_config(self: Arc<Self>, nimbus_config: MozAdsNimbusConfig) -> Arc<Self> {
+        self.0.lock().nimbus_config = nimbus_config;
         self
     }
 
@@ -225,6 +241,36 @@ pub struct MozAdsCacheConfig {
     pub default_cache_ttl_seconds: Option<u64>,
     #[uniffi(default = None)]
     pub max_size_mib: Option<u64>,
+}
+
+/// Settings driven by Nimbus, for experiments and gradual rollouts, passed to
+/// [`MozAdsClientBuilder::nimbus_config`]. Each app reads them from the
+/// `booleanFlags`, `integerFlags` and `stringFlags` variables of its
+/// `adsClientStartup` feature and passes them unchanged. When several
+/// enrollments set the feature, the app merges them into one config first: a
+/// key must not be set by two live enrollments at the same time.
+///
+/// Keys are camelCase. Each one drives an existing client setting, through the
+/// same validation:
+///
+/// - `booleanFlags`: `ohttp` and `supportsRedirectAds`, the defaults of the
+///   request options of the same name.
+/// - `integerFlags`: `cacheTtlSeconds` and `cacheMaxSizeMib`, as in
+///   [`MozAdsCacheConfig`].
+/// - `stringFlags`: `cacheMode`, `cacheFirst` or `networkFirst`, the default
+///   cache mode of requests.
+///
+/// Unknown keys and invalid values are logged and ignored, never an error. To
+/// add a key, add a match arm in `ffi/nimbus.rs` that calls the setting's
+/// `AdsClientBuilder` setter, adding the setting there if it is new.
+#[derive(Clone, Debug, Default, uniffi::Record)]
+pub struct MozAdsNimbusConfig {
+    #[uniffi(default)]
+    pub boolean_flags: HashMap<String, bool>,
+    #[uniffi(default)]
+    pub integer_flags: HashMap<String, i64>,
+    #[uniffi(default)]
+    pub string_flags: HashMap<String, String>,
 }
 
 /// The SQLite database the stateful client keeps its ads in.
@@ -544,9 +590,11 @@ impl From<&MozAdsPlacementRequestWithCount> for AdPlacementRequest {
 mod tests {
     use crate::{
         client::AdsRequestOptions, telemetry, test_utils::NoopMozAdsTelemetry, MozAdsCacheConfig,
-        MozAdsClientBuilder, MozAdsRequestOptions,
+        MozAdsClientBuilder, MozAdsNimbusConfig, MozAdsRequestOptions,
     };
+    use std::collections::HashMap;
     use std::sync::Arc;
+    use std::time::Duration;
 
     #[test]
     fn test_telemetry_not_held_by_builder() {
@@ -662,5 +710,46 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(builder.0.lock().builder.request_options, expected);
+    }
+
+    #[test]
+    fn test_nimbus_config_overrides_other_settings_in_any_order() {
+        let _lock = telemetry::test_lock();
+        viaduct_dev::init_backend_dev();
+        let cache_config = MozAdsCacheConfig {
+            db_path: crate::IN_MEMORY_DB_PATH.to_string(),
+            default_cache_ttl_seconds: Some(300),
+            max_size_mib: None,
+        };
+        let nimbus_config = MozAdsNimbusConfig {
+            boolean_flags: HashMap::from([("ohttp".to_string(), false)]),
+            integer_flags: HashMap::from([("cacheTtlSeconds".to_string(), 900)]),
+            ..Default::default()
+        };
+
+        let nimbus_first = Arc::new(MozAdsClientBuilder::new())
+            .nimbus_config(nimbus_config.clone())
+            .cache_config(cache_config.clone())
+            .request_options(MozAdsRequestOptions {
+                ohttp: Some(true),
+                ..Default::default()
+            });
+        let nimbus_last = Arc::new(MozAdsClientBuilder::new())
+            .cache_config(cache_config)
+            .request_options(MozAdsRequestOptions {
+                ohttp: Some(true),
+                ..Default::default()
+            })
+            .nimbus_config(nimbus_config);
+
+        for builder in [nimbus_first, nimbus_last] {
+            builder.build();
+            let inner = builder.0.lock();
+            assert_eq!(
+                inner.builder.http_cache_settings().1,
+                Duration::from_secs(900)
+            );
+            assert!(!inner.builder.request_options.ohttp);
+        }
     }
 }

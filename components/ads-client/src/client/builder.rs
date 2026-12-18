@@ -130,7 +130,7 @@ impl AdsClientBuilder {
     /// # Telemetry
     ///
     /// Records each invalid setting in `ads_client.build_cache_error`.
-    fn http_cache_settings(&self) -> (String, Duration, ByteSize) {
+    pub(crate) fn http_cache_settings(&self) -> (String, Duration, ByteSize) {
         let db_path = match &self.cache_db_path {
             Some(db_path) if !db_path.trim().is_empty() => db_path.clone(),
             Some(_) => {
