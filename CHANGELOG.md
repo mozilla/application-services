@@ -36,7 +36,7 @@
 
 - Errors now also go through error-support. A network failure or timeout is counted in `expected_failures` under `ads-client`. Every other error is reported in the `rust-component-errors` ping, named after where it happened: `ads-client-<operation>` for the errors a method returns (e.g. `ads-client-request-ads`), and for the errors handled internally `ads-client-build-cache`, `ads-client-open-cache-file`, `ads-client-cache-lookup` (and `-store`, `-cleanup`, `-trim`), `ads-client-build-ads-store`, `ads-client-open-ads-store-file`, `ads-client-invalid-ad-item` and `ads-client-unexpected-ad-kind`. The existing error metrics are still recorded.
 - A new request option `supports_redirect_ads` is added that is forwarded to MARS. This defaults to false (which doesn't get forwarded).
-- Added `enabledFlags` to `MozAdsClientBuilder`, to roll out client changes gradually through Nimbus: apps pass the value of their `enabled-flags` Nimbus variable unchanged. Unknown flags are ignored, and no flag is defined yet. The change is additive and does not break Kotlin, Swift or JavaScript consumers.
+- Added `nimbusConfig` to `MozAdsClientBuilder`, taking a `MozAdsNimbusConfig` of `booleanFlags`, `integerFlags` and `stringFlags` maps, so apps can drive existing client settings from Nimbus for experiments and gradual rollouts: `ohttp`, `supportsRedirectAds`, `cacheTtlSeconds`, `cacheMaxSizeMib` and `cacheMode`. These values override the other builder settings. Unknown keys and invalid values are logged and ignored. The change is additive and does not break Kotlin, Swift or JavaScript consumers.
 
 ### Android
 
