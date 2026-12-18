@@ -28,7 +28,6 @@ use self::{
 use crate::{
     client::{AdsRequestOptionOverride, AdsRequestOptions},
     http_cache::{HttpCache, RequestHash},
-    mars::ad_request::CallbackBody,
     non_empty_string::NonEmptyString,
     CachePolicy,
 };
@@ -124,7 +123,12 @@ impl MARSClient {
         callback: Url,
         ohttp: Option<bool>,
     ) -> Result<(), RecordClickError> {
-        Ok(self.make_callback(callback, ohttp)?)
+        // An `ohttp` patch is applied to the stored `AdsRequestOptions`.
+        // Get a temporary lock on settings- long enough to clone.
+        let default_ohttp = self.request_options.read().ohttp;
+        let ohttp = ohttp.unwrap_or(default_ohttp);
+
+        Ok(self.make_callback_request(callback, ohttp)?)
     }
 
     pub(crate) fn record_impression(
@@ -132,7 +136,12 @@ impl MARSClient {
         callback: Url,
         ohttp: Option<bool>,
     ) -> Result<(), RecordImpressionError> {
-        Ok(self.make_callback(callback, ohttp)?)
+        // An `ohttp` patch is applied to the stored `AdsRequestOptions`.
+        // Get a temporary lock on settings- long enough to clone.
+        let default_ohttp = self.request_options.read().ohttp;
+        let ohttp = ohttp.unwrap_or(default_ohttp);
+
+        Ok(self.make_callback_request(callback, ohttp)?)
     }
 
     pub(crate) fn report_ad(
@@ -141,14 +150,15 @@ impl MARSClient {
         reason: ReportReason,
         ohttp: Option<bool>,
     ) -> Result<(), ReportAdError> {
+        // An `ohttp` patch is applied to the stored `AdsRequestOptions`.
+        // Get a temporary lock on settings- long enough to clone.
+        let default_ohttp = self.request_options.read().ohttp;
+        let ohttp = ohttp.unwrap_or(default_ohttp);
+
         callback
             .query_pairs_mut()
             .append_pair("reason", reason.as_str());
-        if let Some(user_comment) = reason.into_user_comment() {
-            Ok(self.make_callback_with_body(callback, CallbackBody { user_comment }, ohttp)?)
-        } else {
-            Ok(self.make_callback(callback, ohttp)?)
-        }
+        Ok(self.make_callback_request(callback, ohttp)?)
     }
 
     pub(crate) fn shutdown_db(&self) {
@@ -169,32 +179,12 @@ impl MARSClient {
         Ok(response.json()?)
     }
 
-    fn make_callback(
-        &self,
-        callback: Url,
-        ohttp: Option<bool>,
-    ) -> Result<(), CallbackRequestError> {
-        self.make_callback_request(Request::get(callback), ohttp)
-    }
-
-    fn make_callback_with_body(
-        &self,
-        callback: Url,
-        body: CallbackBody,
-        ohttp: Option<bool>,
-    ) -> Result<(), CallbackRequestError> {
-        self.make_callback_request(Request::post(callback).json(&body), ohttp)
-    }
-
     fn make_callback_request(
         &self,
-        mut request: Request,
-        ohttp: Option<bool>,
+        callback: Url,
+        ohttp: bool,
     ) -> Result<(), CallbackRequestError> {
-        // An `ohttp` patch is applied to the stored `AdsRequestOptions`.
-        // Get a temporary lock on settings- long enough to clone.
-        let default_ohttp = self.request_options.read().ohttp;
-        let ohttp = ohttp.unwrap_or(default_ohttp);
+        let mut request = Request::get(callback);
         if ohttp {
             request.headers.extend(self.preflight_headers()?);
         }
@@ -270,36 +260,6 @@ mod tests {
         ))
         .unwrap();
         let result = client.report_ad(url, ReportReason::NotInterested, None);
-        assert!(result.is_ok());
-        m.assert();
-    }
-
-    #[test]
-    fn test_report_ad_with_valid_url_and_user_comment_should_succeed() {
-        viaduct_dev::init_backend_dev();
-        let user_comment = "I'm in this photo and I don't like it".to_string();
-
-        let m = mock("POST", "/report_ad_callback_url")
-            .match_query(mockito::Matcher::UrlEncoded(
-                "reason".into(),
-                "other".into(),
-            ))
-            .match_body(mockito::Matcher::Json(
-                serde_json::to_value(&CallbackBody {
-                    user_comment: user_comment.clone(),
-                })
-                .unwrap(),
-            ))
-            .with_status(200)
-            .create();
-
-        let client = make_test_client(None);
-        let url = Url::parse(&format!(
-            "{}/report_ad_callback_url",
-            &mockito::server_url()
-        ))
-        .unwrap();
-        let result = client.report_ad(url, ReportReason::Other(user_comment.clone()), None);
         assert!(result.is_ok());
         m.assert();
     }
