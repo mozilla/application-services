@@ -1234,6 +1234,58 @@ mod tests {
     }
 
     #[test]
+    fn test_filter_engine_configuration_v3_handles_device_type_fallback() {
+        let selector = Arc::new(SearchEngineSelector::new());
+
+        let config_result = Arc::clone(&selector).set_search_config_v3(
+            json!({
+              "data": [
+                EngineRecordV3::full("test1", "Test 1").build(),
+                EngineRecordV3::full("test2", "Test 2")
+                .override_variants(
+                    VariantV3::new()
+                      // This is a value not matching one in the SearchDeviceTypeV3
+                      // enumeration.
+                      .device_type(&["future_device"])
+                )
+                .build(),
+                {
+                  "recordType": "defaultEngines",
+                  "globalDefault": "test1",
+                }
+              ]
+            })
+            .to_string(),
+        );
+        config_result.expect("Should have set the configuration successfully");
+
+        let result =
+            Arc::clone(&selector).filter_engine_configuration_v3(SearchUserEnvironmentV3 {
+                distribution_id: String::new(),
+                app_name: SearchApplicationNameV3::FirefoxWin,
+                // Use the None definition which desktop passes.
+                device_type: SearchDeviceTypeV3::None,
+                ..Default::default()
+            });
+
+        assert!(
+            result.is_ok(),
+            "Should have filtered the configuration without error. {:?}",
+            result
+        );
+
+        assert_eq!(
+            result.unwrap(),
+            RefinedSearchConfigV3 {
+                engines: vec!(ExpectedEngineV3::full("test1", "Test 1").build()),
+                app_default_engine_id: Some("test1".to_string()),
+                app_private_default_engine_id: None
+            },
+            "Should have selected test1 for all matching locales, as the device types do not match"
+        );
+    }
+
+    #[test]
     fn test_set_config_should_handle_default_engines() {
         let selector = Arc::new(SearchEngineSelector::new());
         let config_overrides_result = Arc::clone(&selector).set_config_overrides(

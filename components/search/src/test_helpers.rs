@@ -481,6 +481,11 @@ impl VariantV3 {
         self
     }
 
+    pub fn device_type(mut self, device_types: &[&str]) -> Self {
+        self.env["deviceType"] = json!(device_types);
+        self
+    }
+
     pub fn partner(mut self, details: &HashMap<String, SearchEnginePartnerDetails>) -> Self {
         self.partner = Some(details.clone());
         self
