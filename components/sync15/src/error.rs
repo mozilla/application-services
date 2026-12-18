@@ -95,6 +95,20 @@ pub enum Error {
     #[error("Unexpected server behavior during batch upload: {0}")]
     ServerBatchProblem(&'static str),
 
+    // The collection was modified on the server while we were paging through it
+    // (a 412, or a changed X-Last-Modified, on a page after the first). This is
+    // expected to fix itself on the next sync, so callers should not treat it as
+    // a hard error.
+    #[cfg(feature = "sync-client")]
+    #[error("The collection changed on the server while it was being downloaded")]
+    CollectionChangedDuringDownload,
+
+    // An engine's `SyncEngine::download_batch_size()` returned 0. That's a bug in
+    // the engine, so its sync fails rather than downloading a record at a time.
+    #[cfg(feature = "sync-client")]
+    #[error("The {0} engine asked for a download batch size of 0")]
+    InvalidDownloadBatchSize(String),
+
     #[cfg(feature = "sync-client")]
     #[error("It appears some other client is also trying to setup storage; try again later")]
     SetupRace,
