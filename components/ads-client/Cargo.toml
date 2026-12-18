@@ -14,6 +14,7 @@ stateful = []
 chrono = "0.4"
 context_id = { path = "../context_id" }
 error-support = { path = "../support/error" }
+metrics-support = { path = "../support/metrics" }
 parking_lot = "0.12"
 rusqlite = { version = "0.37.0", features = [
   "functions",

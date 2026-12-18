@@ -59,6 +59,7 @@
 - Errors now also go through error-support: network failures and timeouts are counted in `expected_failures`, and other errors are reported in the `rust-component-errors` ping under an `ads-client-*` name (e.g. `ads-client-request-ads`). The existing error metrics are still recorded.
 - A new request option `supports_redirect_ads` is added that is forwarded to MARS. This defaults to false (which doesn't get forwarded).
 - Added `nimbusConfig` to `MozAdsClientBuilder`, so apps can drive client settings from Nimbus for experiments and rollouts. The keys are listed in `USAGE.md`.
+- New metrics recorded straight from Rust through metrics-support, next to the existing ones: `ads_client.request_success_rate`, `click_success_rate`, `impression_success_rate`, `report_success_rate`, `fill_rate`, `invalid_ad_rate`, `cache_hit_rate`, `request_duration_direct`, `request_duration_ohttp`, `client_created` and `context_id_lifetime`. They are defined in `components/ads-client/rust_metrics.yaml`.
 
 ### Android
 
