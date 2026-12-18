@@ -174,5 +174,8 @@ object {{ nimbus_object }} : FeatureManifestInterface<{{ nimbus_object }}.Featur
 {%- for code in self.declaration_code() %}
 {{- code }}
 {%- endfor %}
+{%- if let Some(code) = self.targeting_code() %}
+{{- code }}
+{%- endif %}
 
 {% import "macros.kt" as kt %}

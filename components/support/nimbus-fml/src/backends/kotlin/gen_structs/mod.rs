@@ -94,6 +94,12 @@ impl<'a> FeatureManifestDeclaration<'a> {
             .collect()
     }
 
+    pub fn targeting_code(&self) -> Option<String> {
+        let targeting = self.fm.targeting.as_ref()?;
+        targeting.metric.as_ref()?;
+        crate::targeting::kotlin::render(targeting, &self.fm.enum_defs).ok()
+    }
+
     pub fn declaration_code(&self) -> Vec<String> {
         let oracle = &self.oracle;
         self.members()
@@ -134,6 +140,15 @@ impl<'a> FeatureManifestDeclaration<'a> {
             .collect::<HashSet<String>>()
             .into_iter()
             .collect();
+
+        if let Some(targeting) = self.fm.targeting.as_ref().filter(|t| t.metric.is_some()) {
+            let package = self.fm.about.resource_package_name();
+            if let Ok(extra) = crate::targeting::kotlin::imports(&package, targeting) {
+                imports.extend(extra);
+                imports.sort();
+                imports.dedup();
+            }
+        }
 
         let include_r: bool = self
             .feature_properties()

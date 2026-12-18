@@ -13,8 +13,8 @@ use termcolor::{Color, ColorChoice, ColorSpec, StandardStream, WriteColor};
 use crate::backends;
 use crate::backends::info::ManifestInfo;
 use crate::command_line::commands::{
-    GenerateExperimenterManifestCmd, GenerateSingleFileManifestCmd, GenerateStructCmd, LintCmd,
-    PrintChannelsCmd, PrintInfoCmd, ValidateCmd,
+    GenerateExperimenterManifestCmd, GenerateSingleFileManifestCmd, GenerateStructCmd,
+    GenerateTargetingContextCmd, LintCmd, PrintChannelsCmd, PrintInfoCmd, ValidateCmd,
 };
 use crate::error::FMLError::CliError;
 use crate::error::{FMLError, Result};
@@ -22,6 +22,7 @@ use crate::frontend::ManifestFrontEnd;
 use crate::intermediate_representation::{FeatureManifest, TargetLanguage};
 use crate::lints::{self, Issue, LintReport};
 use crate::parser::Parser;
+use crate::targeting;
 use crate::util::loaders::{FileLoader, FilePath, LoaderConfig};
 
 /// Use this when recursively looking for files.
@@ -136,6 +137,57 @@ pub(crate) fn generate_single_file_manifest(cmd: &GenerateSingleFileManifestCmd)
     )?;
     let frontend: ManifestFrontEnd = fm.into();
     std::fs::write(&cmd.output, serde_yaml::to_string(&frontend)?)?;
+    Ok(())
+}
+
+pub(crate) fn generate_targeting_context(cmd: &GenerateTargetingContextCmd) -> Result<()> {
+    let files: FileLoader = TryFrom::try_from(&cmd.loader)?;
+    let path = files.file_path(&cmd.manifest)?;
+    let ir = load_feature_manifest(
+        files.clone(),
+        path.clone(),
+        None,
+        cmd.loader.lax_gecko_pref_validation,
+    )?;
+
+    let targeting = ir
+        .targeting
+        .as_ref()
+        .ok_or_else(|| CliError(format!("`{}` has no `targeting` section", cmd.manifest)))?;
+    let relative = targeting
+        .metric()?
+        .path
+        .as_deref()
+        .ok_or_else(|| CliError("the `targeting.metric` block has no `path`".to_string()))?;
+    let FilePath::Local(output) = path.join(relative)? else {
+        return Err(CliError(
+            "the targeting metric can only be written next to a local manifest".to_string(),
+        ));
+    };
+
+    let source = Path::new(&cmd.manifest)
+        .file_name()
+        .map_or_else(|| cmd.manifest.clone(), |n| n.to_string_lossy().to_string());
+    let regenerate = format!("nimbus-fml generate-targeting-context {source}");
+    let generated = targeting::metric::render(targeting, &source, &regenerate)?;
+
+    let committed = std::fs::read_to_string(&output).ok();
+    if cmd.check {
+        return match committed {
+            Some(c) if targeting::metric::same_definition(&c, &generated) => Ok(()),
+            _ => Err(CliError(format!(
+                "{} is out of date with the `targeting` section of {source}. Regenerate it with: {regenerate}",
+                output.display()
+            ))),
+        };
+    }
+
+    if committed.as_deref() != Some(generated.as_str()) {
+        if let Some(dir) = output.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&output, generated)?;
+    }
     Ok(())
 }
 
@@ -1653,6 +1705,330 @@ mod swift_tests {
             "test/pref_overrides.swift",
             &[("fixtures/fe/pref_overrides.fml.yaml", "debug")],
         )?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod targeting_test {
+    use std::path::PathBuf;
+
+    use tempfile::{TempDir, tempdir};
+
+    use super::*;
+    use crate::command_line::commands::GenerateStructCmd;
+    use crate::targeting::AttributeSource;
+    use crate::util::{join, pkg_dir};
+
+    const FIXTURE: &str = "fixtures/fe/targeting/app.fml.yaml";
+    const METRIC_FILE: &str = "metrics/recorded_nimbus_context.yaml";
+
+    struct App {
+        dir: TempDir,
+    }
+
+    impl App {
+        fn new() -> Self {
+            Self::with_manifest(&std::fs::read_to_string(join(pkg_dir(), FIXTURE)).unwrap())
+        }
+
+        fn with_manifest(yaml: &str) -> Self {
+            let dir = tempdir().unwrap();
+            std::fs::write(dir.path().join("app.fml.yaml"), yaml).unwrap();
+            Self { dir }
+        }
+
+        fn manifest(&self) -> String {
+            self.dir.path().join("app.fml.yaml").display().to_string()
+        }
+
+        fn metric_file(&self) -> PathBuf {
+            self.dir.path().join(METRIC_FILE)
+        }
+
+        fn targeting_cmd(&self, check: bool) -> GenerateTargetingContextCmd {
+            GenerateTargetingContextCmd {
+                manifest: self.manifest(),
+                check,
+                loader: Default::default(),
+            }
+        }
+
+        fn generate(&self) -> Result<()> {
+            generate_targeting_context(&self.targeting_cmd(false))
+        }
+
+        fn check(&self) -> Result<()> {
+            generate_targeting_context(&self.targeting_cmd(true))
+        }
+
+        fn edit_manifest(&self, from: &str, to: &str) {
+            let path = self.dir.path().join("app.fml.yaml");
+            let yaml = std::fs::read_to_string(&path).unwrap();
+            assert!(yaml.contains(from));
+            std::fs::write(path, yaml.replace(from, to)).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_generates_the_metric_file_next_to_the_manifest() -> Result<()> {
+        let app = App::new();
+        app.generate()?;
+
+        let text = std::fs::read_to_string(app.metric_file())?;
+        assert!(text.starts_with("# AUTOGENERATED from app.fml.yaml. DO NOT EDIT."));
+        assert!(text.contains("nimbus-fml generate-targeting-context app.fml.yaml"));
+
+        let yaml: serde_yaml::Value = serde_yaml::from_str(&text)?;
+        let metric = &yaml["nimbus_system"]["recorded_nimbus_context"];
+        assert_eq!(metric["type"], "object");
+        assert_eq!(metric["lifetime"], "application");
+        assert_eq!(metric["send_in_pings"][0], "nimbus-targeting-context");
+
+        let props = &metric["structure"]["properties"];
+        assert_eq!(props["is_first_run"]["type"], "boolean");
+        assert_eq!(props["appearance"]["type"], "string");
+        assert!(props.get("isFirstRun").is_none());
+        assert!(props["os_version"].is_null(), "built-ins are not recorded");
+        Ok(())
+    }
+
+    #[test]
+    fn test_regenerating_unchanged_manifest_does_not_rewrite_the_file() -> Result<()> {
+        let app = App::new();
+        app.generate()?;
+        let before = std::fs::metadata(app.metric_file())?.modified()?;
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        app.generate()?;
+        assert_eq!(before, std::fs::metadata(app.metric_file())?.modified()?);
+        Ok(())
+    }
+
+    #[test]
+    fn test_check_fails_until_the_file_is_generated() -> Result<()> {
+        let app = App::new();
+        assert!(app.check().is_err());
+        app.generate()?;
+        app.check()
+    }
+
+    #[test]
+    fn test_check_names_the_command_to_run_when_out_of_date() -> Result<()> {
+        let app = App::new();
+        app.generate()?;
+        app.edit_manifest(
+            "    locale:\n      type: String",
+            "    new_attribute:\n      type: Boolean\n      description: New.\n    locale:\n      type: String",
+        );
+        let err = app.check().unwrap_err().to_string();
+        assert!(err.contains("out of date"), "{err}");
+        assert!(
+            err.contains("nimbus-fml generate-targeting-context app.fml.yaml"),
+            "{err}"
+        );
+
+        app.generate()?;
+        app.check()
+    }
+
+    #[test]
+    fn test_check_ignores_comments_and_formatting() -> Result<()> {
+        let app = App::new();
+        app.generate()?;
+        let text = std::fs::read_to_string(app.metric_file())?;
+        std::fs::write(
+            app.metric_file(),
+            text.replace("DO NOT EDIT.", "DO NOT EDIT (from an older generator).")
+                .replace("\n\n", "\n"),
+        )?;
+        app.check()
+    }
+
+    #[test]
+    fn test_manifest_without_targeting_is_an_error() {
+        let app = App::with_manifest("channels: [release]\nfeatures: {}\n");
+        let err = app.generate().unwrap_err().to_string();
+        assert!(err.contains("no `targeting` section"), "{err}");
+    }
+
+    #[test]
+    fn test_metric_block_needs_a_path() {
+        let app = App::new();
+        app.edit_manifest("    path: metrics/recorded_nimbus_context.yaml\n", "");
+        let err = app.generate().unwrap_err().to_string();
+        assert!(err.contains("no `path`"), "{err}");
+    }
+
+    #[test]
+    fn test_invalid_targeting_fails_validation() {
+        let app = App::new();
+        app.edit_manifest("type: Option<Int>", "type: Map<String, Int>");
+        assert!(app.generate().is_err());
+    }
+
+    fn single_file(app: &App) -> Result<ManifestFrontEnd> {
+        let output = app.dir.path().join("single.yaml");
+        generate_single_file_manifest(&GenerateSingleFileManifestCmd {
+            manifest: app.manifest(),
+            output: output.clone(),
+            channel: "release".into(),
+            loader: Default::default(),
+        })?;
+        let files: FileLoader = TryFrom::try_from(&LoaderConfig::default())?;
+        Parser::load_frontend(files, &output.display().to_string())
+    }
+
+    #[test]
+    fn test_single_file_round_trips_the_targeting_section() -> Result<()> {
+        let app = App::new();
+        let frontend = single_file(&app)?;
+        let block = frontend.targeting.expect("the section survives");
+
+        assert_eq!(block.attributes["is_first_run"].variable_type, "Boolean");
+        assert_eq!(
+            block.attributes["is_first_run"].source,
+            AttributeSource::App
+        );
+        assert!(block.attributes["isFirstRun"].deprecated);
+        assert_eq!(
+            block.event_queries["days_opened_in_last_28"],
+            "'app_opened'|eventCountNonZero('Days', 28, 0)"
+        );
+
+        let metric = block.metric.expect("the metric survives");
+        assert_eq!(metric.name, "recorded_nimbus_context");
+        assert_eq!(metric.path, None);
+        Ok(())
+    }
+
+    #[test]
+    fn test_single_file_adds_sdk_builtins_without_overriding_the_app() -> Result<()> {
+        let app = App::new();
+        let block = single_file(&app)?.targeting.unwrap();
+
+        assert_eq!(block.attributes["os_version"].source, AttributeSource::Sdk);
+        assert_eq!(block.attributes["nimbus_id"].source, AttributeSource::Sdk);
+        assert_eq!(block.attributes["locale"].source, AttributeSource::App);
+        assert_eq!(block.attributes["locale"].variable_type, "String");
+        Ok(())
+    }
+
+    #[test]
+    fn test_single_file_output_is_loadable_and_regenerates_the_same_metric() -> Result<()> {
+        let app = App::new();
+        let _ = single_file(&app)?;
+
+        let from_source = {
+            app.generate()?;
+            std::fs::read_to_string(app.metric_file())?
+        };
+
+        let dir = tempdir()?;
+        std::fs::copy(
+            app.dir.path().join("single.yaml"),
+            dir.path().join("single.fml.yaml"),
+        )?;
+        std::fs::write(
+            dir.path().join("single.fml.yaml"),
+            std::fs::read_to_string(dir.path().join("single.fml.yaml"))?.replacen(
+                "category: nimbus_system",
+                "path: out.yaml\n    category: nimbus_system",
+                1,
+            ),
+        )?;
+        generate_targeting_context(&GenerateTargetingContextCmd {
+            manifest: dir.path().join("single.fml.yaml").display().to_string(),
+            check: false,
+            loader: Default::default(),
+        })?;
+        let from_single_file = std::fs::read_to_string(dir.path().join("out.yaml"))?;
+
+        assert!(crate::targeting::metric::same_definition(
+            &from_source,
+            &from_single_file
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn test_kotlin_generation_includes_the_recorded_context_class() -> Result<()> {
+        let app = App::new();
+        let output = app.dir.path().join("AppNimbus.kt");
+        generate_struct(&GenerateStructCmd {
+            manifest: app.manifest(),
+            output: output.clone(),
+            language: TargetLanguage::Kotlin,
+            channel: "release".into(),
+            loader: Default::default(),
+        })?;
+        let kt = std::fs::read_to_string(output)?;
+
+        assert!(kt.contains("import org.mozilla.experiments.nimbus.internal.RecordedContext"));
+        assert!(kt.contains("import org.example.app.GleanMetrics.NimbusSystem"));
+        assert!(kt.contains("class RecordedNimbusContext("));
+        assert!(kt.contains("val isFirstRun: Boolean,"));
+        assert!(kt.contains("val appearance: Appearance,"));
+        assert!(kt.contains("\"is_first_run\" to isFirstRun,"));
+        assert!(!kt.contains("osVersion"));
+        assert!(!kt.contains("isFirstRun: String"));
+        Ok(())
+    }
+
+    #[test]
+    fn test_manifest_without_targeting_generates_no_recorded_context() -> Result<()> {
+        let output = tempdir()?;
+        let out = output.path().join("Out.kt");
+        generate_struct(&GenerateStructCmd {
+            manifest: join(pkg_dir(), "fixtures/fe/browser.yaml"),
+            output: out.clone(),
+            language: TargetLanguage::Kotlin,
+            channel: "release".into(),
+            loader: Default::default(),
+        })?;
+        assert!(!std::fs::read_to_string(out)?.contains("RecordedContext"));
+        Ok(())
+    }
+
+    #[test]
+    fn test_targeting_in_an_imported_manifest_is_rejected() {
+        let app = App::with_manifest(
+            "about:\n  description: app\n  kotlin: { package: a.b, class: .C }\nchannels: [release]\nimports:\n  - path: lib.fml.yaml\n    channel: release\n    features: {}\nfeatures: {}\n",
+        );
+        std::fs::write(
+            app.dir.path().join("lib.fml.yaml"),
+            "about:\n  description: lib\n  kotlin: { package: a.b, class: .D }\nchannels: [release]\nfeatures: {}\ntargeting:\n  attributes:\n    a: { type: Boolean, description: d }\n",
+        )
+        .unwrap();
+        let err = app.generate().unwrap_err().to_string();
+        assert!(err.contains("root manifest"), "{err}");
+    }
+
+    #[test]
+    fn test_targeting_declared_in_parent_and_included_file_is_rejected() {
+        let section = "targeting:\n  attributes:\n    a: { type: Boolean, description: d }\n";
+        let app = App::with_manifest(&format!(
+            "channels: [release]\nincludes: [part.fml.yaml]\nfeatures: {{}}\n{section}"
+        ));
+        std::fs::write(
+            app.dir.path().join("part.fml.yaml"),
+            format!("channels: [release]\nfeatures: {{}}\n{section}"),
+        )
+        .unwrap();
+        let err = app.generate().unwrap_err().to_string();
+        assert!(err.contains("declared in both"), "{err}");
+    }
+
+    #[test]
+    fn test_targeting_in_an_included_file_is_used() -> Result<()> {
+        let app =
+            App::with_manifest("channels: [release]\nincludes: [part.fml.yaml]\nfeatures: {}\n");
+        std::fs::write(
+            app.dir.path().join("part.fml.yaml"),
+            "channels: [release]\nfeatures: {}\ntargeting:\n  metric: { path: m.yaml, category: c, name: n }\n  attributes:\n    a: { type: Boolean, description: d }\n",
+        )
+        .unwrap();
+        app.generate()?;
+        assert!(std::fs::read_to_string(app.dir.path().join("m.yaml"))?.contains("a:"));
         Ok(())
     }
 }

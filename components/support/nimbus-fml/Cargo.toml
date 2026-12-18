@@ -51,6 +51,7 @@ lazy_static = "1.4"
 sha2 = "^0.10"
 itertools = "0.14"
 regex = "1.9"
+jexl-parser = "0.4.0"
 viaduct = { path = "../../viaduct/" }
 termcolor = "1.4.1"
 mozilla-central-workspace-hack = { version = "0.1", features = ["nimbus-fml"], optional = true }
