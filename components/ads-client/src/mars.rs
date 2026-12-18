@@ -30,7 +30,7 @@ use crate::{
     http_cache::{HttpCache, RequestHash},
     mars::ad_request::CallbackBody,
     non_empty_string::NonEmptyString,
-    CachePolicy,
+    telemetry, CachePolicy,
 };
 use url::Url;
 use viaduct::{Headers, Request};
@@ -94,17 +94,20 @@ impl MARSClient {
             request_options.supports_redirect_ads,
         )?;
         let request_hash = RequestHash::new(&ad_request);
+        let requested = ad_request.requested_ads();
 
-        if request_options.ohttp {
-            ad_request.headers.extend(self.preflight_headers()?);
-        }
-
-        let response = self.transport.send(
-            ad_request,
-            &request_options.cache_policy,
-            request_options.ohttp,
-        )?;
-        let ads: AdResponse = response.json()?;
+        let ads: AdResponse = telemetry::time_ad_request(request_options.ohttp, || {
+            if request_options.ohttp {
+                ad_request.headers.extend(self.preflight_headers()?);
+            }
+            let response = self.transport.send(
+                ad_request,
+                &request_options.cache_policy,
+                request_options.ohttp,
+            )?;
+            Ok::<_, FetchAdsError>(response.json()?)
+        })?;
+        telemetry::record_fill(requested, ads.data.values().map(Vec::len).sum());
         Ok((ads, request_hash))
     }
 

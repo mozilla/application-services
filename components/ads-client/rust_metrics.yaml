@@ -1,0 +1,96 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Metrics ads-client records itself through metrics-support, unlike the ones in
+# metrics.yaml, which the apps record through the MozAdsTelemetry callback.
+
+---
+$schema: moz://mozilla.org/schemas/glean/metrics/2-0-0
+
+ads_client:
+  cache_hit_rate:
+    type: rate
+    description: >
+      Cache-first MARS requests answered from the HTTP cache, out of all
+      cache-first MARS requests.
+    bugs: &bugs
+      - https://github.com/mozilla/application-services/pull/7111
+    data_reviews: &data_reviews
+      - https://github.com/mozilla/application-services/pull/7111
+    data_sensitivity:
+      - technical
+    notification_emails: &emails
+      - ads-client@mozilla.com
+    expires: never
+
+  click_success_rate:
+    type: rate
+    description: >
+      Clicks recorded with MARS, out of all `record_click` calls.
+    bugs: *bugs
+    data_reviews: *data_reviews
+    data_sensitivity:
+      - technical
+    notification_emails: *emails
+    expires: never
+
+  fill_rate:
+    type: rate
+    description: >
+      Ads MARS returned, out of the ads requested, for the ad requests that
+      got a response.
+    bugs: *bugs
+    data_reviews: *data_reviews
+    data_sensitivity:
+      - technical
+    notification_emails: *emails
+    expires: never
+
+  impression_success_rate:
+    type: rate
+    description: >
+      Impressions recorded with MARS, out of all `record_impression` calls.
+    bugs: *bugs
+    data_reviews: *data_reviews
+    data_sensitivity:
+      - technical
+    notification_emails: *emails
+    expires: never
+
+  request_duration_direct:
+    type: timing_distribution
+    time_unit: millisecond
+    description: >
+      How long an ad request sent without OHTTP takes, failed ones included.
+      Requests answered from the HTTP cache are included too.
+    bugs: *bugs
+    data_reviews: *data_reviews
+    data_sensitivity:
+      - technical
+    notification_emails: *emails
+    expires: never
+
+  request_duration_ohttp:
+    type: timing_distribution
+    time_unit: millisecond
+    description: >
+      How long an ad request sent through OHTTP takes, failed ones included.
+      Requests answered from the HTTP cache are included too.
+    bugs: *bugs
+    data_reviews: *data_reviews
+    data_sensitivity:
+      - technical
+    notification_emails: *emails
+    expires: never
+
+  request_success_rate:
+    type: rate
+    description: >
+      Ad requests that got a response from MARS, out of all ad requests.
+    bugs: *bugs
+    data_reviews: *data_reviews
+    data_sensitivity:
+      - technical
+    notification_emails: *emails
+    expires: never
