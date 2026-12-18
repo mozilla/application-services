@@ -2030,5 +2030,22 @@ mod tests_v3 {
             ),
             "Should return true when the device type and region matches the environment"
         );
+
+        assert!(
+            !matches_user_environment(
+                &crate::JSONVariantEnvironment {
+                    regions: vec!["fr".to_string()],
+                    device_type: vec![SearchDeviceTypeV3::SpecifiedButUnknown],
+                    ..Default::default()
+                },
+                &SearchUserEnvironmentV3 {
+                    locale: "fi".into(),
+                    region: "fr".into(),
+                    device_type: SearchDeviceTypeV3::None,
+                    ..Default::default()
+                }.into()
+            ),
+            "Should return false when the device type is specified but unknown, and the user environment has None"
+        )
     }
 }

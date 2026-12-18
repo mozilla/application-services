@@ -112,8 +112,13 @@ pub enum SearchDeviceTypeV3 {
     Smartphone = 1,
     Tablet = 2,
     #[default]
-    #[serde(other)]
     None = 3,
+    // This is the fallback value used for clients when new values are added
+    // to the enumeration in later releases. This allows older clients to
+    // see that a device type has been specified, so that the section of the
+    // configuration may be filtered out in the environment matching.
+    #[serde(other)]
+    SpecifiedButUnknown = 4,
 }
 
 /// The user's environment that is used for filtering the search configuration.
@@ -516,7 +521,7 @@ mod tests {
         assert_eq!(channel, SearchUpdateChannelV3::Default);
 
         let device_type: SearchDeviceTypeV3 = serde_json::from_value(json!("unknown")).unwrap();
-        assert_eq!(device_type, SearchDeviceTypeV3::None);
+        assert_eq!(device_type, SearchDeviceTypeV3::SpecifiedButUnknown);
 
         let classification: SearchEngineClassificationV3 =
             serde_json::from_value(json!("unknown-type")).unwrap();
