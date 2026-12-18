@@ -70,6 +70,27 @@ pub(crate) enum CliCommand {
         manifest: ManifestArgs,
     },
 
+    /// Dump the targeting context and client database.
+    DumpClient {
+        /// Where to write the dump.
+        ///
+        /// If not provided, the targeting context will only be written to stdout.
+        #[arg(short, long = "output", value_name = "DIRECTORY")]
+        output_directory: Option<PathBuf>,
+
+        /// Include the client database in the dump.
+        ///
+        /// If provided, you must also specify --output.
+        #[arg(short, long, requires="output_directory")]
+        include_database: bool,
+
+        /// Do not output the targeting context to stdout.
+        ///
+        /// If provided, you must also specify --output.
+        #[arg(short, long, requires="output_directory")]
+        quiet: bool,
+    },
+
     /// Enroll into an experiment or a rollout.
     ///
     /// The experiment slug is a combination of the actual slug, and the server it came from.
@@ -114,6 +135,15 @@ pub(crate) enum CliCommand {
 
         #[command(flatten)]
         manifest: ManifestArgs,
+    },
+
+    /// Evaluate a JEXL expression against the app context
+    EvalJexl {
+        /// The JEXL expression to evaluate
+        expression: String,
+
+        #[command(flatten)]
+        open: OpenArgs,
     },
 
     /// Print the feature configuration involved in the branch of an experiment.
@@ -266,15 +296,6 @@ pub(crate) enum CliCommand {
 
         #[command(flatten)]
         manifest: ManifestArgs,
-    },
-
-    /// Evaluate a JEXL expression against the app context
-    EvalJexl {
-        /// The JEXL expression to evaluate
-        expression: String,
-
-        #[command(flatten)]
-        open: OpenArgs,
     },
 }
 

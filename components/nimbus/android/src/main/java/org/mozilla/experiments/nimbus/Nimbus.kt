@@ -48,6 +48,7 @@ import org.mozilla.experiments.nimbus.internal.GeckoPrefState
 import org.mozilla.experiments.nimbus.internal.MalformedFeatureConfigExtraDef
 import org.mozilla.experiments.nimbus.internal.MetricsHandler
 import org.mozilla.experiments.nimbus.internal.NimbusClient
+import org.mozilla.experiments.nimbus.internal.NimbusClientDump
 import org.mozilla.experiments.nimbus.internal.NimbusClientInterface
 import org.mozilla.experiments.nimbus.internal.NimbusException
 import org.mozilla.experiments.nimbus.internal.NimbusServerSettings
@@ -808,6 +809,8 @@ open class Nimbus(
             postEnrolmentCalculation(enrollmentChangeEvents)
         }
     }
+
+    override fun dumpClient(): NimbusClientDump? = nimbusClient.dumpClient()
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     internal fun buildExperimentContext(

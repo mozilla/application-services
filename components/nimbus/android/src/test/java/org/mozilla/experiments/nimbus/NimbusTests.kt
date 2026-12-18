@@ -1246,6 +1246,7 @@ class NimbusTests {
             putExtra("eval-jexl", "true")
         }
 
+        nimbus.setUpTestExperiments(packageName, appInfo)
         nimbus.initializeTooling(context, intent)
 
         val logs = ShadowLog.getLogs()
@@ -1303,6 +1304,65 @@ class NimbusTests {
 
         assertFalse(result.getBoolean("success"))
         assertEquals("EvaluationError: Identifier 'bogus' is undefined", result.getString("error"))
+    }
+
+    @Test
+    fun `initializeTooling dumpClient`() {
+        ShadowLog.clear()
+
+        val intent = createNimbusCliIntent().apply {
+            putExtra("dump-client", true)
+        }
+
+        nimbus.initializeOnThisThread()
+        nimbus.initializeTooling(context, intent)
+
+        val logs = ShadowLog.getLogs()
+        assertEquals(1, logs.size)
+        assertEquals("NimbusTooling", logs[0].tag)
+        assertTrue(logs[0].msg.startsWith("CLIENT_DUMP: "))
+
+        val json = logs[0].msg.removePrefix("CLIENT_DUMP: ")
+
+        val rsp = JSONObject(json)
+        assertTrue(rsp.getBoolean("success"))
+
+        val result = rsp.getJSONObject("result")
+        val targetingContext = result.getJSONObject("targeting_context")
+        val attrs = targetingContext.getJSONObject("attributes")
+        assertEquals("NimbusUnitTest", attrs.getString("app_name"))
+        assertEquals("org.mozilla.experiments.nimbus.test", attrs.getString("app_id"))
+        assertEquals("test", attrs.getString("channel"))
+        assertEquals("en-GB", attrs.getString("locale"))
+
+        assertFalse(result.has("db_path"))
+    }
+
+    @Test
+    fun `initializeTooling dumpClient with database`() {
+        ShadowLog.clear()
+
+        val intent = createNimbusCliIntent().apply {
+            putExtra("dump-client", true)
+            putExtra("dump-client-db", true)
+        }
+
+        nimbus.initializeOnThisThread()
+        nimbus.initializeTooling(context, intent)
+
+        val logs = ShadowLog.getLogs()
+        assertEquals(1, logs.size)
+        assertEquals("NimbusTooling", logs[0].tag)
+        assertTrue(logs[0].msg.startsWith("CLIENT_DUMP: "))
+
+        val json = logs[0].msg.removePrefix("CLIENT_DUMP: ")
+
+        val rsp = JSONObject(json)
+        assertTrue(rsp.getBoolean("success"))
+
+        val result = rsp.getJSONObject("result")
+        val dbPath = result.getString("db_path")
+        assertTrue(dbPath.endsWith("data.safe.bin"))
     }
 
     private fun createNimbusCliIntent() = Intent("bogus").apply {
