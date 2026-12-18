@@ -177,6 +177,21 @@ pub fn sync_multiple_with_command_processor(
     sync_result
 }
 
+/// Matches Desktop's `sanitizeDeviceId` in `FxAccountsTelemetry.sys.mjs`.
+fn hashed_device_id(fxa_device_id: &str, hashed_uid: &str) -> Option<String> {
+    if fxa_device_id.is_empty() || hashed_uid.is_empty() {
+        return None;
+    }
+    let input = format!("{fxa_device_id}{hashed_uid}");
+    match rc_crypto::digest::digest(&rc_crypto::digest::SHA256, input.as_bytes()) {
+        Ok(digest) => Some(base16::encode_lower(&digest)),
+        Err(e) => {
+            warn!("Failed to hash the device ID for telemetry: {}", e);
+            None
+        }
+    }
+}
+
 /// This is essentially a bag of information that the sync manager knows, but
 /// otherwise we won't. It should probably be rethought if it gains many more
 /// fields.
@@ -477,7 +492,14 @@ impl SyncMultipleDriver<'_, '_, '_, '_> {
             .cloned()
             .collect();
         self.result.account_engine_choices = Some(AccountEngineChoices { enabled, declined });
-        self.result.telemetry.uid(client_info.client.hashed_uid()?);
+        let hashed_uid = client_info.client.hashed_uid()?;
+        if let Some(processor) = self.command_processor
+            && let Some(device_id) =
+                hashed_device_id(&processor.settings().fxa_device_id, &hashed_uid)
+        {
+            self.result.telemetry.device_id(device_id);
+        }
+        self.result.telemetry.uid(hashed_uid);
         // As for client_info, put None back now so we start from scratch on error.
         self.mem_cached_state.last_global_state = None;
         Ok(state)
@@ -577,5 +599,31 @@ impl SyncMultipleDriver<'_, '_, '_, '_> {
                 PersistedGlobalState::default()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_hashed_device_id_requires_both_ids() {
+        assert_eq!(hashed_device_id("", "hashed-uid"), None);
+        assert_eq!(hashed_device_id("device", ""), None);
+    }
+
+    #[test]
+    fn test_hashed_device_id_matches_desktop() {
+        nss_as::ensure_initialized();
+        // The same values and expected result as Desktop's `test_sanitize_device_id`
+        // in services/fxaccounts/tests/xpcshell/test_telemetry.js.
+        assert_eq!(
+            hashed_device_id(
+                "ffeeddccbbaa99887766554433221100",
+                "00112233445566778899aabbccddeeff"
+            )
+            .unwrap(),
+            "dd7c845006df9baa1c6d756926519c8ce12f91230e11b6057bf8ec65f9b55c1a"
+        );
     }
 }
