@@ -12,7 +12,11 @@ use crate::{
     mars::{ad_request::AdPlacementRequest, ReportReason},
     request::RequestQueue,
 };
-use std::{collections::HashSet, sync::Arc, thread::JoinHandle};
+use std::{
+    collections::HashSet,
+    sync::{mpsc::SyncSender, Arc},
+    thread::JoinHandle,
+};
 
 pub const ADS_CLIENT_WORKER_THREAD_NAME: &str = "ads-client.worker";
 
@@ -45,13 +49,6 @@ impl BackgroundWorker {
         BackgroundWorker {
             thread_handle: Some(worker_thread),
             request_queue,
-        }
-    }
-
-    pub fn new_empty() -> BackgroundWorker {
-        BackgroundWorker {
-            thread_handle: None,
-            request_queue: RequestQueue::new(),
         }
     }
 
@@ -94,6 +91,7 @@ pub struct DispatchRequest {
 // `RequestAds` are prefetch mechanisms that query and load data into the local cache.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DispatchRequestType {
+    Ping(PingSender),
     RecordClick {
         url: Url,
     },
@@ -142,7 +140,32 @@ impl DispatchRequest {
                     self.option_overrides,
                 )?;
             }
+            DispatchRequestType::Ping(sender) => {
+                sender
+                    .0
+                    .try_send(())
+                    .map_err(|err| BackgroundWorkerError::PongFailure(Box::new(err)))?;
+            }
         }
         Ok(())
+    }
+}
+
+/// PingSender is a wrapper around SyncSender<()>.
+/// PingSender is equal to any other PingSender.
+/// (i.e.: two `DispatchRequest::Ping`, despite being pointing to two receivers, should be considered to be the same command)
+#[derive(Debug, Clone)]
+pub struct PingSender(SyncSender<()>);
+
+impl From<SyncSender<()>> for PingSender {
+    fn from(value: SyncSender<()>) -> Self {
+        PingSender(value)
+    }
+}
+
+// Two PingSenders are always equivalent in DispatchRequest comparisons.
+impl PartialEq for PingSender {
+    fn eq(&self, _other: &Self) -> bool {
+        true
     }
 }
