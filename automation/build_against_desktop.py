@@ -75,6 +75,20 @@ def build_against_desktop(
     ):
         return False
 
+    # Fail if there are uncommitted changes- because a vendor is required (eg: a commit), these changes will not be passed to M-C correctly.
+    step_msg("Checking for sanity of application-services repository...")
+    if run_cmd_is_successful(
+        "git status --porcelain",
+        cwd=app_services_path,
+        shell=True,
+        stdout=subprocess_stdout,
+        stderr=subprocess_stderr,
+    ):
+        err_msg(
+            "There are uncommitted changes in `application-services` that would not be tested on desktop in a vendor. Please commit all changes before trying again (and either pass `--use-head` or `--as-commit [COMMIT HASH]`)."
+        )
+        return False
+
     # MOZCONFIG handling.
     # Idea here is that mozconfig settings (primary indicator of how firefox is built) can't be passed
     # without `configure`, which is not recommended. However, we can pass test fixture mozconfig files themselves as env variables.
