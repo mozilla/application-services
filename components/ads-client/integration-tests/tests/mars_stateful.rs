@@ -66,7 +66,7 @@ fn test_ping_empty() {
 #[cfg(feature = "stateful")]
 #[test]
 #[ignore = "integration test: run manually with -- --ignored"]
-fn test_contract_image_prod_async() {
+fn test_contract_image_prod_deferred() {
     init_backend();
 
     // Prefetch
@@ -103,7 +103,7 @@ fn test_contract_image_prod_async() {
 #[cfg(feature = "stateful")]
 #[test]
 #[ignore = "integration test: run manually with -- --ignored"]
-fn test_contract_image_with_categories_prod_async() {
+fn test_contract_image_with_categories_prod_deferred() {
     init_backend();
 
     // Prefetch
@@ -152,7 +152,7 @@ fn test_contract_image_with_categories_prod_async() {
 #[cfg(feature = "stateful")]
 #[test]
 #[ignore = "integration test: run manually with -- --ignored"]
-fn test_contract_spoc_prod_async() {
+fn test_contract_spoc_prod_deferred() {
     init_backend();
 
     // Prefetch
@@ -191,7 +191,7 @@ fn test_contract_spoc_prod_async() {
 #[cfg(feature = "stateful")]
 #[test]
 #[ignore = "integration test: run manually with -- --ignored"]
-fn test_contract_tile_prod_async() {
+fn test_contract_tile_prod_deferred() {
     init_backend();
 
     // Prefetch
@@ -228,7 +228,7 @@ fn test_contract_tile_prod_async() {
 #[cfg(feature = "stateful")]
 #[test]
 #[ignore = "integration test: run manually with -- --ignored"]
-fn test_contract_tile_ohttp_prod_async() {
+fn test_contract_tile_ohttp_prod_deferred() {
     init_backend();
     viaduct::ohttp::configure_ohttp_channel(
         "ads-client".to_string(),
@@ -279,7 +279,7 @@ fn test_contract_tile_ohttp_prod_async() {
 #[cfg(feature = "stateful")]
 #[test]
 #[ignore = "integration test: run manually with -- --ignored"]
-fn test_contract_multi_ad_type_prod_async() {
+fn test_contract_multi_ad_type_prod_deferred() {
     init_backend();
 
     // Prefetch
