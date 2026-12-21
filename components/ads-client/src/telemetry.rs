@@ -18,12 +18,17 @@
 //! glean-sym means swapping that backend for one that talks to the generated
 //! metrics, and none of the recording sites have to change.
 //!
+//! The metrics in `rust_metrics.yaml` are already recorded straight from Rust,
+//! through metrics-support.
+//!
 //! Every function here is infallible and silent by design. Telemetry must never
 //! change the outcome of the operation it is describing.
 //!
 //! [`glean-sym`]: https://github.com/mozilla/glean/tree/main/glean-core/glean-sym
 
 use std::fmt::Display;
+
+use metrics_support::ads_client;
 
 use crate::http_cache::{CacheOutcome, HttpCacheError};
 
@@ -46,6 +51,20 @@ pub enum ClientOperation {
 }
 
 impl ClientOperation {
+    /// Counts one call of this operation in its success rate, if it has one.
+    fn count_in_success_rate(self, succeeded: bool) {
+        let rate = match self {
+            Self::RecordClick => &ads_client::click_success_rate,
+            Self::RecordImpression => &ads_client::impression_success_rate,
+            Self::RequestAds => &ads_client::request_success_rate,
+            Self::New | Self::ReportAd => return,
+        };
+        rate.add_to_denominator(1);
+        if succeeded {
+            rate.add_to_numerator(1);
+        }
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::New => "new",
@@ -130,9 +149,10 @@ impl HttpCacheOutcomeLabel {
 }
 
 // By design: a free function, so recording a metric is one call from anywhere.
-/// Records an attempted operation against `ads_client.client_operation_total`.
+/// Records an operation that succeeded against `ads_client.client_operation_total`.
 pub fn record_client_operation(operation: ClientOperation) {
     backend::client_operation_total(operation.label());
+    operation.count_in_success_rate(true);
 }
 
 // By design: a free function, so recording a metric is one call from anywhere.
@@ -141,6 +161,7 @@ pub fn record_client_operation(operation: ClientOperation) {
 /// Errors are recorded here even when they are also propagated to the consumer.
 pub fn record_client_error(operation: ClientOperation, error: &impl Display) {
     backend::client_error(operation.label(), error.to_string());
+    operation.count_in_success_rate(false);
 }
 
 // By design: a free function, so recording a metric is one call from anywhere.
@@ -231,6 +252,36 @@ pub fn record_invalid_ad_item(error: &impl Display) {
         DeserializationErrorLabel::InvalidAdItem.as_str(),
         error.to_string(),
     );
+}
+
+/// Records whether a cache-first MARS request was answered from the HTTP
+/// cache, against `ads_client.cache_hit_rate`.
+pub(crate) fn record_cache_hit(hit: bool) {
+    ads_client::cache_hit_rate.add_to_denominator(1);
+    if hit {
+        ads_client::cache_hit_rate.add_to_numerator(1);
+    }
+}
+
+/// Records how many of the `requested` ads MARS `returned`, against
+/// `ads_client.fill_rate`.
+pub(crate) fn record_fill(requested: u32, returned: usize) {
+    ads_client::fill_rate.add_to_denominator(requested);
+    ads_client::fill_rate.add_to_numerator(u32::try_from(returned).unwrap_or(u32::MAX));
+}
+
+/// Runs an ad request, timing it against `ads_client.request_duration_ohttp`
+/// or `ads_client.request_duration_direct`, whether it fails or not.
+pub(crate) fn time_ad_request<T>(ohttp: bool, request: impl FnOnce() -> T) -> T {
+    let duration = if ohttp {
+        &ads_client::request_duration_ohttp
+    } else {
+        &ads_client::request_duration_direct
+    };
+    let timer = duration.start();
+    let result = request();
+    duration.stop_and_accumulate(timer);
+    result
 }
 
 #[cfg(test)]

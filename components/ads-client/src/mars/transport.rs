@@ -10,7 +10,7 @@ use viaduct::{Client, ClientSettings, Request, Response};
 
 use super::error::{HTTPError, TransportError};
 use crate::{
-    http_cache::{HttpCache, RequestHash},
+    http_cache::{CacheOutcome, HttpCache, RequestHash},
     telemetry, CachePolicy,
 };
 
@@ -57,13 +57,24 @@ impl MARSTransport {
     ) -> Result<Response, TransportError> {
         let client = Self::client_for(ohttp)?;
         if let Some(cache) = self.http_cache.as_ref() {
-            let (response, outcomes) = cache.send_with_policy(&client, request, policy)?;
+            let sent = cache.send_with_policy(&client, request, policy);
+            if let CachePolicy::CacheFirst { .. } = policy {
+                // A request that failed went to the network, so it missed.
+                telemetry::record_cache_hit(sent.as_ref().is_ok_and(|(_, outcomes)| {
+                    outcomes.iter().any(|o| matches!(o, CacheOutcome::Hit))
+                }));
+            }
+            let (response, outcomes) = sent?;
             for outcome in &outcomes {
                 telemetry::record_http_cache_outcome(outcome);
             }
             HTTPError::check(&response)?;
             Ok(response)
         } else {
+            if let CachePolicy::CacheFirst { .. } = policy {
+                // Without a cache, which failed to open, every request misses.
+                telemetry::record_cache_hit(false);
+            }
             let response = client.send_sync(request.into())?;
             HTTPError::check(&response)?;
             Ok(response)

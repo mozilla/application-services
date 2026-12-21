@@ -81,6 +81,13 @@ impl From<AdRequest> for Request {
 }
 
 impl AdRequest {
+    /// How many ads this request asks for, across all its placements.
+    pub fn requested_ads(&self) -> u32 {
+        self.placements
+            .iter()
+            .fold(0, |total, p| total.saturating_add(p.count))
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn try_new(
         blocks: Vec<String>,
@@ -181,6 +188,28 @@ mod tests {
     use super::*;
     use serde_json::{json, to_value};
     use url::Url;
+
+    #[test]
+    fn test_requested_ads_saturates() {
+        let placement = |name: &str| AdPlacementRequest {
+            content: None,
+            count: u32::MAX,
+            placement: name.into(),
+        };
+        let request = AdRequest::try_new(
+            Default::default(),
+            None,
+            Environment::Test,
+            AdRequestFlags::default(),
+            false,
+            vec![placement("a"), placement("b")],
+            AdRequestRelevance::default(),
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(request.requested_ads(), u32::MAX);
+    }
 
     #[test]
     fn test_ad_placement_request_with_content_serialize() {
