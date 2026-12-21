@@ -164,7 +164,10 @@ impl AdsClient {
     }
 
     #[cfg(feature = "stateful")]
-    pub fn get_stored_ads_of_type<T: TryFrom<Ad>>(&self, placement_id: &PlacementId) -> Option<Vec<T>> {
+    pub fn get_stored_ads_of_type<T: TryFrom<Ad>>(
+        &self,
+        placement_id: &PlacementId,
+    ) -> Option<Vec<T>> {
         Some(
             self.get_stored_ads(placement_id)?
                 .into_iter()
