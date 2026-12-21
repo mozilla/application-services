@@ -260,9 +260,11 @@ pub struct MozAdsCacheConfig {
 /// - `stringFlags`: `cacheMode`, `cacheFirst` or `networkFirst`, the default
 ///   cache mode of requests.
 ///
-/// Unknown keys and invalid values are logged and ignored, never an error. To
-/// add a key, add a match arm in `ffi/nimbus.rs` that calls the setting's
-/// `AdsClientBuilder` setter, adding the setting there if it is new.
+/// Integers must be greater than zero. Unknown keys and invalid values are
+/// logged and ignored, never an error. To add a key, add a `NimbusSetting`
+/// variant in `ffi/nimbus.rs`, parse it in the `from_*` function of its type
+/// and apply it in `apply_to`, adding the setting to `AdsClientBuilder` if it
+/// is new.
 #[derive(Clone, Debug, Default, uniffi::Record)]
 pub struct MozAdsNimbusConfig {
     #[uniffi(default)]
