@@ -91,6 +91,7 @@
 ### Search
 
 - Improved handling of fallback values in SearchEngineSelector when new values are added to the device type enumeration. ([#7928](https://github.com/mozilla/application-services/pull/7928))
+- Added a new `automotive` device type for search-config-v3.
 
 ### Viaduct
 

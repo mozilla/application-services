@@ -111,17 +111,18 @@ pub enum SearchDeviceType {
 pub enum SearchDeviceTypeV3 {
     Smartphone = 1,
     Tablet = 2,
+    Automotive = 3,
     #[default]
     // None is the value desktop passes to say it it is not one of the specified
     // device types above. It should not be used in the configuration and does
     // not mean no device type was specified.
-    None = 3,
+    None = 4,
     // This is the fallback value used for clients when new values are added
     // to the enumeration in later releases. This allows older clients to
     // see that a device type has been specified, so that the section of the
     // configuration may be filtered out in the environment matching.
     #[serde(other)]
-    SpecifiedButUnknown = 4,
+    SpecifiedButUnknown = 5,
 }
 
 /// The user's environment that is used for filtering the search configuration.
