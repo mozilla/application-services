@@ -77,7 +77,7 @@ def build_against_desktop(
 
     # Fail if there are uncommitted changes- because a vendor is required (eg: a commit), these changes will not be passed to M-C correctly.
     step_msg("Checking for sanity of application-services repository...")
-    if run_cmd_is_successful(
+    if not run_cmd_is_successful(
         "git diff-index --quiet HEAD --",
         cwd=app_services_path,
         shell=True,
