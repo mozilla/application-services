@@ -10,7 +10,15 @@
 - `ffi::MozAdsReportReason` now has a variant with a field, making it no longer a simple enum in uniffi.
   Clients will need to construct a new instance when using this as an argument to `MozAdsClient::report_ad`.
 
+### Context ID
+
+- `ContextIDComponent::new` no longer takes boolean argument `running_in_test_automation`.
+  This flag was used to disable calls to the MARS /v1/delete_user endpoint on rotation.
+  This endpoint only exists to not break older clients and has no purpose any more.
+  The flag was also, confusingly, used in non-test environments to disable that call.
+
 ### Firefox Accounts
+
 - `check_authorization_status` can now return the `AuthorizationStatus::Deleted` variant, which
   indicates the account is deleted.  This is technically a breaking change, but no consumers
   exhaustively check all variants so we don't need to resolve it.
