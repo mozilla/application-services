@@ -7,8 +7,18 @@
 ### Ads-Client
 
 - Client-stored fallback default settings for request options (ohttp, blocks, etc) can now be stored on initialization with `MozAdsRequestOptions` or set with `set_request_options`. These settings can still be overridden on a request-to-request basis. As a result, fields like `blocks`, `flags`, `ohttp` are now `Option`. This is technically breaking, but Android/iOS do not currently pass options, and Desktop allows nullable easily.
+- `ffi::MozAdsReportReason` now has a variant with a field, making it no longer a simple enum in uniffi.
+  Clients will need to construct a new instance when using this as an argument to `MozAdsClient::report_ad`.
+
+### Context ID
+
+- `ContextIDComponent::new` no longer takes boolean argument `running_in_test_automation`.
+  This flag was used to disable calls to the MARS /v1/delete_user endpoint on rotation.
+  This endpoint only exists to not break older clients and has no purpose any more.
+  The flag was also, confusingly, used in non-test environments to disable that call.
 
 ### Firefox Accounts
+
 - `check_authorization_status` can now return the `AuthorizationStatus::Deleted` variant, which
   indicates the account is deleted.  This is technically a breaking change, but no consumers
   exhaustively check all variants so we don't need to resolve it.
@@ -19,12 +29,30 @@
 - The `start-server` subcommand has been removed from nimbus-cli. ([#7826](https://github.com/mozilla/application-services/pull/7826))
 - Deeplink support has been removed from nimbus-cli. ([#7828](https://github.com/mozilla/application-services/pull/7828))
 - The `--passthrough` flag has been removed from nimbus-cli. ([#7847](https://github.com/mozilla/application-services/pull/7847))
+- nimbus-cli no longer supports Firefox for iOS versions prior to 106. ([#7876](https://github.com/mozilla/application-services/pull/7876))
+- nimbus-cli no longer supports Fenix versions prior to 126. ([#7876](https://github.com/mozilla/application-services/pull/7876))
+
+## ✨ What's New ✨
+
+### Tabs
+
+- Remote clients whose tabs haven't changed for more than 180 days are now removed on every sync, including syncs with nothing to download and desktop's quick-write. Previously they were only removed when tabs records were downloaded, so they could stay indefinitely if no other device was syncing tabs. Pending "close tab" requests are still resolved when a device's record arrives ([#7793](https://github.com/mozilla/application-services/pull/7793)).
+
+### Nimbus
+
+- nimbus-cli now supports physical iOS devices. This support is limited to arm64 macOS and requires XCode 27+. ([#7854](https://github.com/mozilla/application-services/pull/7854))
+- Added `NimbusClient::set_locale` and `Nimbus.setLocale` to update the locale and refresh cached localized feature values at runtime. Android and iOS consumers with update callbacks registered are notified for the features of active experiments. ([#7910](https://github.com/mozilla/application-services/pull/7910))
+
+### Viaduct
+
+- The `Client` type is now exposed to consumers via UniFFI.
 
 ## ✨ What's Changed ✨
 
 ### Ads-Client
 
 - Errors now also go through error-support. A network failure or timeout is counted in `expected_failures` under `ads-client`. Every other error is reported in the `rust-component-errors` ping, named after where it happened: `ads-client-<operation>` for the errors a method returns (e.g. `ads-client-request-ads`), and for the errors handled internally `ads-client-build-cache`, `ads-client-open-cache-file`, `ads-client-cache-lookup` (and `-store`, `-cleanup`, `-trim`), `ads-client-build-ads-store`, `ads-client-open-ads-store-file`, `ads-client-invalid-ad-item` and `ads-client-unexpected-ad-kind`. The existing error metrics are still recorded.
+- A new request option `supports_redirect_ads` is added that is forwarded to MARS. This defaults to false (which doesn't get forwarded).
 
 ### Android
 
@@ -34,6 +62,10 @@
 
 - Credit cards can store an optional label (a user-chosen nickname), kept as plain text: `cc_label` on `UpdatableCreditCardFields`, `CreditCard` and `CreditCardCandidate` (defaults to none). On update, a `None` label keeps the stored one and `Some("")` clears it. A v7 schema upgrade adds the column; existing rows have no label. The label syncs as a new optional `cc-label` payload field; older clients round-trip it through the mirror's unknown-fields handling. The change is additive and does not break Kotlin or Swift consumers.
 
+### Containers
+
+- `ContainersStore`'s constructor now accepts a `null` callback. The store then works in memory only, as after `unset_callback()`.
+
 ### Error Support
 
 - New `ads-client` key in `expected_failures`.
@@ -41,15 +73,25 @@
 ### Firefox Accounts
 * The FxA client checks for deleted accounts in the `CheckAuthorizationStatus` event and transitions
   to the `Disconnected` state if so.
+* The FxA client now re-requests previous scopes when re-authenticating.
 
 ### Nimbus
 
 - `nimbus-cli eval-jexl` will now report errors if it cannot launch the app instead of waiting for evaluation results. ([#7846](https://github.com/mozilla/application-services/pull/7846))
 - Nimbus can now localize feature values, so strings written as `$l10n` objects are replaced with the translation for the client's language (e.g. `fr` for `fr-CA`) from the experiment's `localizations`. A client is not enrolled, or is disqualified, when its language or a needed translation is missing. ([#7788](https://github.com/mozilla/application-services/pull/7788))
 
+### Remote Settings
+
+- Added the `telemetry-rust` feature and enabled it in the Android and iOS megazords: the Rust code now records the metrics itself via `glean-sym`. `RemoteSettingsService.setTelemetry()` is now ignored and can now be removed from native applications. ([#7834](https://github.com/mozilla/application-services/pull/7834))
+- Glean metrics are now generated by the `metrics-support` crate instead of a per-crate build script. ([#7834](https://github.com/mozilla/application-services/pull/7834))
+- When the `signatures` Cargo feature is enabled, content signature verification failures no longer fail the sync. The synced data is kept, a warning is logged and, when syncing through `RemoteSettingsService::sync()`, the error is reported in uptake telemetry. The previous reset-and-retry on verification failure has been removed. Since the `signatures` feature isn't enabled in any shipped build, this isn't a breaking change. ([#7858](https://github.com/mozilla/application-services/pull/7858))
+
 ### Viaduct
 
 - Added proxy support to the Rust (`reqwest`) backend used on iOS: `viaduct_init_backend_rust_with_proxy(proxy_url)` initializes the backend with an HTTP/HTTPS proxy, and `viaduct_backend_rust_set_proxy(proxy_url)` changes or removes it at runtime (e.g. when a VPN is toggled).
+
+### Glean
+- Updated to v72.0.0 ([#7893](https://github.com/mozilla/application-services/pull/7893))
 
 ## 🔧 What's Fixed 🔧
 
@@ -57,6 +99,10 @@
 
 - `nimbus-cli open` now works correctly on Android. ([#7849](https://github.com/mozilla/application-services/pull/7849))
 - `nimbus-cli enroll`, `nimbus-cli apply-file`, and `nimbus-cli eval-jexl` should now work across older and newer versions of adb. ([#7889](https://github.com/mozilla/application-services/pull/7889))
+
+### Logins
+
+- Fixed a crash while syncing logins on Windows when a stored login has a timestamp past the year ~30828. Sync now compares local timestamps as durations since the Unix epoch instead of `SystemTime`, whose range is platform-dependent. ([bug 2106022](https://bugzilla.mozilla.org/show_bug.cgi?id=2106022))
 
 # v163.0 (_2026-12-02_)
 

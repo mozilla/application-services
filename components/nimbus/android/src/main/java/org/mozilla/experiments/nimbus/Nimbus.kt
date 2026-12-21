@@ -362,7 +362,7 @@ open class Nimbus(
                 val time = measureTimeMillis {
                     enrollmentChangeEvents = nimbusClient.applyPendingExperiments()
                 }
-                NimbusHealth.applyPendingExperimentsTime.accumulateSingleSample(time)
+                NimbusHealth.applyPendingExperimentsTime.accumulateSingleSample(time.toULong())
 
                 // SAFETY: events is only null at declaration time and is
                 // immediately assigned a non-null value inside the
@@ -560,6 +560,35 @@ open class Nimbus(
         withCatchAll("resetTelemetryIdentifiers") {
             val enrollmentChangeEvents = nimbusClient.resetTelemetryIdentifiers()
             postEnrolmentCalculation(enrollmentChangeEvents)
+        }
+    }
+
+    @AnyThread
+    override fun setLocale(locale: String) {
+        dbScope.launch {
+            setLocaleOnThisThread(locale)
+        }
+    }
+
+    @WorkerThread
+    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+    internal fun setLocaleOnThisThread(locale: String) {
+        withCatchAll("setLocale") {
+            nimbusClient.setLocale(locale)
+
+            val experiments = nimbusClient.getActiveExperiments()
+
+            updateObserver { observer ->
+                observer.onUpdatesApplied(experiments)
+            }
+
+            val featureIds = mutableSetOf<String>()
+            for (experiment in experiments) {
+                for (featureId in experiment.featureIds) {
+                    featureIds.add(featureId)
+                }
+            }
+            updateDispatcher.notifyFeatures(featureIds)
         }
     }
 

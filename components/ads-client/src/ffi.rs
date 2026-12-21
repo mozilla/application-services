@@ -39,6 +39,8 @@ pub struct MozAdsRequestOptions {
     pub ohttp: Option<bool>,
     #[uniffi(default)]
     pub relevance: Option<HashMap<String, f64>>, // tiles only
+    #[uniffi(default)]
+    pub supports_redirect_ads: Option<bool>,
 }
 
 impl From<MozAdsRequestOptions> for AdsRequestOptionOverride {
@@ -49,6 +51,7 @@ impl From<MozAdsRequestOptions> for AdsRequestOptionOverride {
             ohttp: opt.ohttp,
             blocks: opt.blocks,
             relevance: opt.relevance,
+            supports_redirect_ads: opt.supports_redirect_ads,
         }
     }
 }
@@ -257,7 +260,7 @@ pub struct MozAdsCachePolicy {
 }
 
 /// Why the user reported an ad.
-#[derive(Clone, Copy, Debug, uniffi::Enum)]
+#[derive(Clone, Debug, uniffi::Enum)]
 pub enum MozAdsReportReason {
     Inappropriate,
     NotInterested,
@@ -265,6 +268,7 @@ pub enum MozAdsReportReason {
     Scam,
     Misleading,
     Offensive,
+    Other(String),
 }
 
 impl From<MozAdsReportReason> for ReportReason {
@@ -276,6 +280,7 @@ impl From<MozAdsReportReason> for ReportReason {
             MozAdsReportReason::Offensive => ReportReason::Offensive,
             MozAdsReportReason::Scam => ReportReason::Scam,
             MozAdsReportReason::SeenTooManyTimes => ReportReason::SeenTooManyTimes,
+            MozAdsReportReason::Other(msg) => ReportReason::Other(msg),
         }
     }
 }
