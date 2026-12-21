@@ -53,30 +53,26 @@ impl NimbusSetting {
         match key {
             "ohttp" => Some(Self::Ohttp(value)),
             "supportsRedirectAds" => Some(Self::SupportsRedirectAds(value)),
-            _ => None,
+            _ => Self::ignored(key, value),
         }
-        .or_else(|| Self::ignored(key, value))
     }
 
     fn from_integer(key: &str, value: i64) -> Option<Self> {
-        let positive = PositiveInteger::new(value);
-        match key {
-            "cacheMaxSizeMib" => positive.map(|mib| Self::CacheMaxSize(ByteSize::mib(mib.get()))),
-            "cacheTtlSeconds" => {
-                positive.map(|seconds| Self::CacheTtl(Duration::from_secs(seconds.get())))
+        match (key, PositiveInteger::new(value)) {
+            ("cacheMaxSizeMib", Some(mib)) => Some(Self::CacheMaxSize(ByteSize::mib(mib.get()))),
+            ("cacheTtlSeconds", Some(seconds)) => {
+                Some(Self::CacheTtl(Duration::from_secs(seconds.get())))
             }
-            _ => None,
+            _ => Self::ignored(key, value),
         }
-        .or_else(|| Self::ignored(key, value))
     }
 
     fn from_string(key: &str, value: &str) -> Option<Self> {
         match (key, value) {
             ("cacheMode", "cacheFirst") => Some(Self::CacheMode(MozAdsCacheMode::CacheFirst)),
             ("cacheMode", "networkFirst") => Some(Self::CacheMode(MozAdsCacheMode::NetworkFirst)),
-            _ => None,
+            _ => Self::ignored(key, value),
         }
-        .or_else(|| Self::ignored(key, value))
     }
 
     fn ignored(key: &str, value: impl Display) -> Option<Self> {
