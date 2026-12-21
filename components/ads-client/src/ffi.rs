@@ -328,24 +328,6 @@ pub enum MozAdsImageOrSpoc {
     Spoc(MozAdsSpoc),
 }
 
-/// An ad of any possible known format.
-#[derive(Debug, PartialEq, uniffi::Enum)]
-pub enum MozAd {
-    Image(MozAdsImage),
-    Spoc(MozAdsSpoc),
-    Tile(MozAdsTile),
-}
-
-impl From<Ad> for MozAd {
-    fn from(value: Ad) -> Self {
-        match value {
-            Ad::Image(ad) => MozAd::Image(ad.into()),
-            Ad::Spoc(ad) => MozAd::Spoc(ad.into()),
-            Ad::Tile(ad) => MozAd::Tile(ad.into()),
-        }
-    }
-}
-
 /// Frequency capping information for a spoc.
 #[derive(Debug, PartialEq, uniffi::Record)]
 pub struct MozAdsSpocFrequencyCaps {

@@ -165,6 +165,11 @@ impl AdsClient {
     }
 
     #[cfg(feature = "stateful")]
+    pub fn query_filtered_ads<T: TryFrom<Ad>>(&self, placement_id: &PlacementId) -> Option<Vec<T>> {
+        Some(self.get_stored_ads(placement_id)?.into_iter().filter_map(|ad| T::try_from(ad).ok()).collect())
+    }
+
+    #[cfg(feature = "stateful")]
     pub fn get_stored_ads(&self, placement_id: &PlacementId) -> Option<Vec<Ad>> {
         self.inner.get_stored_ads(placement_id)
     }
