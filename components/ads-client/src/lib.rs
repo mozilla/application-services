@@ -238,7 +238,7 @@ impl MozAdsClient {
     // Returns None if no such ad exists, or it has not been prefetched yet.
     #[uniffi::method()]
     pub fn query_image_ads(&self, placement_id: PlacementId) -> Option<Vec<MozAdsImage>> {
-        let ads: Vec<AdImage> = self.inner.query_filtered_ads(&placement_id)?;
+        let ads: Vec<AdImage> = self.inner.get_stored_ads_of_type(&placement_id)?;
         Some(ads.into_iter().map(MozAdsImage::from).collect())
     }
 
@@ -247,7 +247,7 @@ impl MozAdsClient {
     // Returns None if no such ad exists, or it has not been prefetched yet.
     #[uniffi::method()]
     pub fn query_spoc_ads(&self, placement_id: PlacementId) -> Option<Vec<MozAdsSpoc>> {
-        let ads: Vec<AdSpoc> = self.inner.query_filtered_ads(&placement_id)?;
+        let ads: Vec<AdSpoc> = self.inner.get_stored_ads_of_type(&placement_id)?;
         Some(ads.into_iter().map(MozAdsSpoc::from).collect())
     }
 
@@ -256,7 +256,7 @@ impl MozAdsClient {
     // Returns None if no such ad exists, or it has not been prefetched yet.
     #[uniffi::method()]
     pub fn query_tile_ads(&self, placement_id: PlacementId) -> Option<Vec<MozAdsTile>> {
-        let ads: Vec<AdTile> = self.inner.query_filtered_ads(&placement_id)?;
+        let ads: Vec<AdTile> = self.inner.get_stored_ads_of_type(&placement_id)?;
         Some(ads.into_iter().map(MozAdsTile::from).collect())
     }
 

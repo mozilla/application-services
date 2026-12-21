@@ -158,14 +158,13 @@ impl AdsClient {
             DispatchRequestType::RequestAds {
                 ad_requests: ad_requests.into_iter().collect(),
             },
-            // TODO: Add integration test for dispatched options
             option_overrides,
         ))?;
         Ok(())
     }
 
     #[cfg(feature = "stateful")]
-    pub fn query_filtered_ads<T: TryFrom<Ad>>(&self, placement_id: &PlacementId) -> Option<Vec<T>> {
+    pub fn get_stored_ads_of_type<T: TryFrom<Ad>>(&self, placement_id: &PlacementId) -> Option<Vec<T>> {
         Some(
             self.get_stored_ads(placement_id)?
                 .into_iter()
