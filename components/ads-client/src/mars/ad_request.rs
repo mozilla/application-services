@@ -889,7 +889,7 @@ mod tests {
                 false,
                 vec![AdPlacementRequest {
                     content: None,
-                    count: 1,
+                    count: TEST_NON_ZERO_ONE,
                     placement: "tile_1".to_string(),
                 }],
                 AdRequestRelevance::default(),

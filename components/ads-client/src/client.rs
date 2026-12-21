@@ -3,6 +3,8 @@
 * file, You can obtain one at http://mozilla.org/MPL/2.0/.
 */
 
+#[cfg(feature = "stateful")]
+use crate::MozAdsPlacementRequest;
 use crate::ads::{AdImage, AdImageOrSpoc, AdSpoc, AdTile};
 use crate::http_cache::CachePolicy;
 use crate::mars::ad_request::{AdPlacementRequest, AdRequestFlags, AdRequestRelevance};
@@ -19,7 +21,6 @@ use crate::{
     client::error::BackgroundWorkerError,
     mars::error::FetchAdsError,
     worker::{self, BackgroundWorker, DispatchRequest},
-    MozAdsPlacementRequestWithCount,
 };
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
 use error::RequestAdsError;
@@ -152,7 +153,7 @@ impl AdsClient {
     )]
     pub fn prefetch_ads_dispatch(
         &self,
-        ad_requests: Vec<MozAdsPlacementRequestWithCount>,
+        ad_requests: Vec<MozAdsPlacementRequest>,
     ) -> Result<(), BackgroundWorkerError> {
         self.worker.dispatch(DispatchRequest::new(
             DispatchRequestType::RequestAds {
