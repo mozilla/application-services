@@ -6,7 +6,7 @@
 pub mod error;
 pub(crate) mod telemetry;
 use crate::ads::{
-    Ad, AdCallbacks, AdImage, AdImageOrSpoc, AdSpoc, AdTile, SpocFrequencyCaps, SpocRanking,
+    AdCallbacks, AdImage, AdImageOrSpoc, AdSpoc, AdTile, SpocFrequencyCaps, SpocRanking,
 };
 use crate::bytesize::ByteSize;
 use crate::client::builder::AdsClientBuilder;
