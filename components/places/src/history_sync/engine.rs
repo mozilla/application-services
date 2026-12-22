@@ -132,6 +132,16 @@ impl SyncEngine for HistorySyncEngine {
         })
     }
 
+    fn download_batch_size(&self) -> usize {
+        // Download in a single page (the request's limit is also `MAX_INCOMING_PLACES`).
+        // History applies records as they arrive in `stage_incoming`, so with several pages,
+        // a 412 on a later page would abandon the sync with earlier pages already committed.
+        // The next sync applies them again, which can bring back pages the user deleted in
+        // between. As long as the server returns the whole limit in one response, a single
+        // page means no X-If-Unmodified-Since request, so no 412 partway through.
+        MAX_INCOMING_PLACES
+    }
+
     fn get_sync_assoc(&self) -> anyhow::Result<EngineSyncAssociation> {
         let conn = self.db.lock();
         let global = get_meta(&conn, GLOBAL_SYNCID_META_KEY)?;
@@ -151,5 +161,19 @@ impl SyncEngine for HistorySyncEngine {
     fn wipe(&self) -> anyhow::Result<()> {
         delete_everything(&self.db.lock())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::places_api::test::new_mem_api;
+
+    #[test]
+    fn test_history_batch_size_equals_max_incoming() {
+        let api = new_mem_api();
+        let engine = HistorySyncEngine::new(api.get_sync_connection().unwrap()).unwrap();
+        // A page as big as the request's limit means the whole download is one page.
+        assert_eq!(engine.download_batch_size(), MAX_INCOMING_PLACES);
     }
 }
