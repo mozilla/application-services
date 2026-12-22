@@ -52,8 +52,9 @@
 
 ### Ads-Client
 
-- Errors now also go through error-support. A network failure or timeout is counted in `expected_failures` under `ads-client`. Every other error is reported in the `rust-component-errors` ping, named after where it happened: `ads-client-<operation>` for the errors a method returns (e.g. `ads-client-request-ads`), and for the errors handled internally `ads-client-build-cache`, `ads-client-open-cache-file`, `ads-client-cache-lookup` (and `-store`, `-cleanup`, `-trim`), `ads-client-build-ads-store`, `ads-client-open-ads-store-file`, `ads-client-invalid-ad-item` and `ads-client-unexpected-ad-kind`. The existing error metrics are still recorded.
+- Errors now also go through error-support: network failures and timeouts are counted in `expected_failures`, and other errors are reported in the `rust-component-errors` ping under an `ads-client-*` name (e.g. `ads-client-request-ads`). The existing error metrics are still recorded.
 - A new request option `supports_redirect_ads` is added that is forwarded to MARS. This defaults to false (which doesn't get forwarded).
+- Added `nimbusConfig` to `MozAdsClientBuilder`, so apps can drive client settings from Nimbus for experiments and rollouts. The keys are listed in `USAGE.md`.
 
 ### Android
 

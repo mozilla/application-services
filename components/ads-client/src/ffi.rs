@@ -4,6 +4,7 @@
 */
 
 pub mod error;
+mod nimbus;
 pub(crate) mod telemetry;
 use crate::ads::{
     AdCallbacks, AdImage, AdImageOrSpoc, AdSpoc, AdTile, SpocFrequencyCaps, SpocRanking,
@@ -168,6 +169,13 @@ impl MozAdsClientBuilder {
         self
     }
 
+    /// Settings driven by Nimbus. They override the other settings, whatever
+    /// the call order.
+    pub fn nimbus_config(self: Arc<Self>, nimbus_config: MozAdsNimbusConfig) -> Arc<Self> {
+        self.0.lock().builder.nimbus_config(nimbus_config.into());
+        self
+    }
+
     /// Where the client records its metrics. Telemetry is process-wide: see
     /// [`MozAdsTelemetry`].
     pub fn telemetry(self: Arc<Self>, telemetry: Box<dyn MozAdsTelemetry>) -> Arc<Self> {
@@ -225,6 +233,16 @@ pub struct MozAdsCacheConfig {
     pub default_cache_ttl_seconds: Option<u64>,
     #[uniffi(default = None)]
     pub max_size_mib: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, uniffi::Record)]
+pub struct MozAdsNimbusConfig {
+    #[uniffi(default)]
+    pub boolean_flags: HashMap<String, bool>,
+    #[uniffi(default)]
+    pub integer_flags: HashMap<String, i64>,
+    #[uniffi(default)]
+    pub string_flags: HashMap<String, String>,
 }
 
 /// The SQLite database the stateful client keeps its ads in.
