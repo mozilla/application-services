@@ -11,7 +11,7 @@ use super::AdsClient;
 use crate::ads_store::{AdsStore, AdsStoreError};
 use crate::bytesize::ByteSize;
 use crate::client::{AdsRequestOptionOverride, AdsRequestOptions};
-use crate::http_cache::{HttpCache, HttpCacheError};
+use crate::http_cache::{CacheMode, HttpCache, HttpCacheError};
 use crate::mars::{Environment, MARSClient};
 use crate::non_empty_string::NonEmptyString;
 use crate::telemetry;
@@ -29,12 +29,22 @@ const CACHE_MAX_SIZES: RangeInclusive<ByteSize> = ByteSize::kib(1)..=ByteSize::m
 const CACHE_TTLS: RangeInclusive<Duration> =
     Duration::from_secs(1)..=Duration::from_secs(7 * 24 * 60 * 60);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct NimbusConfig {
+    pub cache_max_size: Option<ByteSize>,
+    pub cache_mode: Option<CacheMode>,
+    pub cache_ttl: Option<Duration>,
+    pub ohttp: Option<bool>,
+    pub supports_redirect_ads: Option<bool>,
+}
+
 #[derive(Default)]
 pub(crate) struct AdsClientBuilder {
     cache_db_path: Option<String>,
     cache_default_ttl: Option<Duration>,
     cache_max_size: Option<ByteSize>,
     environment: Option<Environment>,
+    nimbus_config: NimbusConfig,
     #[cfg(feature = "stateful")]
     store_db_path: Option<String>,
     user_agent: Option<NonEmptyString>,
@@ -67,7 +77,7 @@ impl AdsClientBuilder {
             self.environment.clone().unwrap_or_default(),
             http_cache,
             self.user_agent.clone(),
-            self.request_options.clone(),
+            self.effective_request_options(),
         );
         AdsClient::new(
             client,
@@ -93,6 +103,11 @@ impl AdsClientBuilder {
 
     pub(crate) fn environment(&mut self, environment: Environment) -> &mut Self {
         self.environment = Some(environment);
+        self
+    }
+
+    pub(crate) fn nimbus_config(&mut self, config: NimbusConfig) -> &mut Self {
+        self.nimbus_config = config;
         self
     }
 
@@ -127,6 +142,23 @@ impl AdsClientBuilder {
         }
     }
 
+    fn effective_request_options(&self) -> AdsRequestOptions {
+        let NimbusConfig {
+            cache_mode,
+            ohttp,
+            supports_redirect_ads,
+            ..
+        } = self.nimbus_config;
+        let mut options = self.request_options.clone();
+        if let Some(mode) = cache_mode {
+            options.cache_policy = options.cache_policy.with_mode(mode);
+        }
+        options.ohttp = ohttp.unwrap_or(options.ohttp);
+        options.supports_redirect_ads =
+            supports_redirect_ads.unwrap_or(options.supports_redirect_ads);
+        options
+    }
+
     /// # Telemetry
     ///
     /// Records each invalid setting in `ads_client.build_cache_error`.
@@ -139,7 +171,7 @@ impl AdsClientBuilder {
             }
             None => DEFAULT_CACHE_DB_PATH.to_string(),
         };
-        let default_ttl = match self.cache_default_ttl {
+        let default_ttl = match self.nimbus_config.cache_ttl.or(self.cache_default_ttl) {
             Some(ttl) if CACHE_TTLS.contains(&ttl) => ttl,
             Some(ttl) => {
                 telemetry::record_build_cache_error(&HttpCacheError::InvalidTtl {
@@ -151,7 +183,7 @@ impl AdsClientBuilder {
             }
             None => DEFAULT_CACHE_TTL,
         };
-        let max_size = match self.cache_max_size {
+        let max_size = match self.nimbus_config.cache_max_size.or(self.cache_max_size) {
             Some(max_size) if CACHE_MAX_SIZES.contains(&max_size) => max_size,
             Some(max_size) => {
                 telemetry::record_build_cache_error(&HttpCacheError::InvalidMaxSize {
@@ -170,6 +202,7 @@ impl AdsClientBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http_cache::CachePolicy;
 
     fn http_cache_settings(
         default_ttl: Duration,
@@ -232,6 +265,67 @@ mod tests {
             .cache_db_path("  ".to_string())
             .http_cache_settings();
         assert_eq!(db_path, IN_MEMORY_DB_PATH);
+    }
+
+    #[test]
+    fn test_nimbus_config_is_applied() {
+        let mut builder = AdsClientBuilder::default();
+        builder
+            .request_options(AdsRequestOptionOverride {
+                cache_policy: Some(CachePolicy::CacheFirst {
+                    ttl: Some(Duration::from_secs(60)),
+                }),
+                ..Default::default()
+            })
+            .nimbus_config(NimbusConfig {
+                cache_max_size: Some(ByteSize::mib(20)),
+                cache_mode: Some(CacheMode::NetworkFirst),
+                cache_ttl: Some(Duration::from_secs(900)),
+                ohttp: Some(true),
+                supports_redirect_ads: Some(true),
+            });
+
+        let (_, default_ttl, max_size) = builder.http_cache_settings();
+        assert_eq!(default_ttl, Duration::from_secs(900));
+        assert_eq!(max_size, ByteSize::mib(20));
+        let options = builder.effective_request_options();
+        assert_eq!(
+            options.cache_policy,
+            CachePolicy::NetworkFirst {
+                ttl: Some(Duration::from_secs(60))
+            }
+        );
+        assert!(options.ohttp);
+        assert!(options.supports_redirect_ads);
+    }
+
+    #[test]
+    fn test_nimbus_config_overrides_other_settings_in_any_order() {
+        let nimbus_config = NimbusConfig {
+            cache_ttl: Some(Duration::from_secs(900)),
+            ohttp: Some(false),
+            ..Default::default()
+        };
+        let request_options = || AdsRequestOptionOverride {
+            ohttp: Some(true),
+            ..Default::default()
+        };
+
+        let mut nimbus_first = AdsClientBuilder::default();
+        nimbus_first
+            .nimbus_config(nimbus_config)
+            .cache_default_ttl(Some(Duration::from_secs(300)))
+            .request_options(request_options());
+        let mut nimbus_last = AdsClientBuilder::default();
+        nimbus_last
+            .cache_default_ttl(Some(Duration::from_secs(300)))
+            .request_options(request_options())
+            .nimbus_config(nimbus_config);
+
+        for builder in [nimbus_first, nimbus_last] {
+            assert_eq!(builder.http_cache_settings().1, Duration::from_secs(900));
+            assert!(!builder.effective_request_options().ohttp);
+        }
     }
 
     #[cfg(feature = "stateful")]
