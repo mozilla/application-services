@@ -20,10 +20,10 @@
 #       --firefox-dir       => Working mozilla-central directory
 #                              https://firefox-source-docs.mozilla.org/contributing/contribution_quickref.html
 #       --mozconfig         => Absolute path to the mozconfig file to be used.
-#       --prefix-ff         => Prefix to be used in gradle commands to firefox repo. eg: `./gradlew fenix:assembleDebug`. For example: `geckoview`, `fenix`, `focus`."
-#       --prefix-as         => Crate prefix to be used in gradle commands to application-services repo. eg: `./gradlew ads-client:assembleDebug`. For example: `ads-client`, `fxaclient`."
+#       --prefix-ff         => Prefix to be used in gradle commands to firefox repo. eg: `./mach gradle fenix:assembleDebug`. For example: `geckoview`, `fenix`, `focus`."
+#       --prefix-as         => Crate prefix to be used in gradle commands to application-services repo. eg: `./mach gradle ads-client:assembleDebug`. For example: `ads-client`, `fxaclient`."
 #       --verbose           => Includes the stdout of subprocesses (like the xcodebuild output, or other bootstrapping scripts)
-#       --clear-bindings    => Whether or not to clear existing bindings and cached artifacts, such as with "./gradlew fenix:clean"
+#       --clear-bindings    => Whether or not to clear existing bindings and cached artifacts, such as with "./mach gradle fenix:clean"
 import argparse
 import subprocess
 import os
@@ -183,7 +183,17 @@ def build_against_fenix(
             stdout=subprocess_stdout,
         ):
             err_msg(
-                "Could not run ./gradlew clean. Please check to ensure the mozilla-center folder structure is sound."
+                "Could not run ./gradlew clean. Please check to ensure the application-services folder structure is sound."
+            )
+            return False
+        if not run_cmd_is_successful(
+            f"./mach gradle {prefix_as_string}clean",
+            cwd=firefox_repo_path,
+            shell=True,
+            stdout=subprocess_stdout,
+        ):
+            err_msg(
+                "Could not run ./mach gradle clean. Please check to ensure the mozilla-center folder structure is sound."
             )
             return False
 
@@ -199,10 +209,10 @@ def build_against_fenix(
         return False
 
     step_msg(
-        f"Compiling firefox with mozconfig with `./gradlew {prefix_ff_string}assembleDebug` (mozconfig=`{moz_config_location}`)..."
+        f"Compiling firefox with mozconfig with `./mach gradle {prefix_ff_string}assembleDebug` (mozconfig=`{moz_config_location}`)..."
     )
     if not run_cmd_is_successful(
-        f"MOZCONFIG={moz_config_location} ./gradlew {prefix_ff_string}assembleDebug",
+        f"MOZCONFIG={moz_config_location} ./mach gradle {prefix_ff_string}assembleDebug",
         cwd=firefox_repo_path,
         shell=True,
         stdout=subprocess_stdout,
@@ -212,10 +222,10 @@ def build_against_fenix(
 
     if action == "run-tests":
         step_msg(
-            f"Compiling firefox with mozconfig with `./gradlew {prefix_ff_string}testDebug` (mozconfig=`{moz_config_location}`)..."
+            f"Compiling firefox with mozconfig with `./mach gradle {prefix_ff_string}testDebug` (mozconfig=`{moz_config_location}`)..."
         )
         if not run_cmd_is_successful(
-            f"MOZCONFIG={moz_config_location} ./gradlew {prefix_ff_string}testDebug",
+            f"MOZCONFIG={moz_config_location} ./mach gradle {prefix_ff_string}testDebug",
             cwd=firefox_repo_path,
             shell=True,
             stdout=subprocess_stdout,
@@ -260,7 +270,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--clear-previous-bindings",
-        help="Clear existing uniffi binding files from the firefox android build folder. (`/gradlew clean`). This shares any prefixes supplied by `--prefix-as`. If unrelated files need to be cleared, do not pass a --prefix-as argument",
+        help="Clear existing uniffi binding files from the firefox android build folder. (`/mach gradle clean`). This shares any prefixes supplied by `--prefix-as`. If unrelated files need to be cleared, do not pass a --prefix-as argument",
         action=argparse.BooleanOptionalAction,
     )
 

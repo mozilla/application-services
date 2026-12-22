@@ -12,11 +12,10 @@
 # - xcode + xcodebuild + xcodetools setup and running (a successful build of the firefox-ios repository)
 # Arguments:
 #       --action                     => Can be either `run-tests` (default) or `build-without-testing`
-#       --use_local_firefox_ios      => Use a local firefox-ios repository instead (at the provided path).
 #       --verbose                    => Includes the stdout of subprocesses (like the xcodebuild output, or other bootstrapping scripts)
 #       --allow-clears               => Clear existing uniffi bindings, swift files, and so on during the various build processes.
-#       --use-local-firefox-ios      => Use a local copy of firefox-ios instead of cloning it for iOS tests. Exclusive with `remote-ios-repo-url`
-#       --remote-ios-repo-url       => Clone a different firefox-ios repository for iOS tests. Exclusive with `use-local-firefox-ios`
+#       --use-local-firefox-ios      => Use a local copy of firefox-ios instead of cloning a git repo for iOS tests (cloning is the default). Exclusive with `remote-ios-repo-url`
+#       --remote-ios-repo-url       => Clone a different firefox-ios repository for iOS tests (defaults to mozilla-mobile/firefox-ios). Exclusive with `use-local-firefox-ios`
 #       --ios-scheme                => The scheme to run for iOS tests. Likely: `Fennec` (default) or `Firefox`
 #       --ios-test-plan             => The test plan to test with for iOS tests. Likely: `Smoketest` (default) or `FullFunctionalTestPlan`
 #       --as-commit                 => Commit to the `application-services` repository to be vendored, with the commit hash as an argument (eg: `--as-commit 123456`). Either `--as-commit` or `--use-head` is required.
@@ -60,12 +59,12 @@ group = parser.add_mutually_exclusive_group()
 group.add_argument(
     "--use-local-firefox-ios",
     metavar="LOCAL_IOS_REPO_PATH",
-    help="Use a local copy of firefox-ios instead of cloning it for iOS tests. Exclusive with `remote-ios-repo-url`",
+    help="Use a local copy of firefox-ios instead of cloning a git repo it for iOS tests (cloning is the default). Exclusive with `remote-ios-repo-url`",
 )
 group.add_argument(
     "--remote-ios-repo-url",
     metavar="REMOTE_REPO_PATH",
-    help="Clone a different firefox-ios repository for iOS tests. Exclusive with `use-local-firefox-ios`",
+    help="Clone a different firefox-ios repository for iOS tests (defaults to zilla-mobile/firefox-ios). Exclusive with `use-local-firefox-ios`",
 )
 parser.add_argument(
     "--ios-scheme",
@@ -91,7 +90,7 @@ commit_group.add_argument(
 commit_group.add_argument(
     "--use-head",
     action=argparse.BooleanOptionalAction,
-    help="`application-services` commit to vendor into firefox. One of `--as-commit` or `--use-head` is required.",
+    help="Uses the current HEAD as the `application-services` commit to vendor into firefox. One of `--as-commit` or `--use-head` is required.",
 )
 parser.add_argument(
     "--ignore-modified",

@@ -77,8 +77,8 @@ def build_against_desktop(
 
     # Fail if there are uncommitted changes- because a vendor is required (eg: a commit), these changes will not be passed to M-C correctly.
     step_msg("Checking for sanity of application-services repository...")
-    if run_cmd_is_successful(
-        "git status --porcelain",
+    if not run_cmd_is_successful(
+        "git diff-index --quiet HEAD --",
         cwd=app_services_path,
         shell=True,
         stdout=subprocess_stdout,
@@ -249,7 +249,7 @@ if __name__ == "__main__":
     commit_group.add_argument(
         "--use-head",
         action=argparse.BooleanOptionalAction,
-        help="`application-services` commit to vendor into firefox. One of `--as-commit` or `--use-head` is required.",
+        help="Uses the current HEAD as the `application-services` commit to vendor into firefox. One of `--as-commit` or `--use-head` is required.",
     )
     
     parser.add_argument(
