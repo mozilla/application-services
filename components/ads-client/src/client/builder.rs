@@ -38,6 +38,24 @@ pub(crate) struct NimbusConfig {
     pub supports_redirect_ads: Option<bool>,
 }
 
+impl NimbusConfig {
+    pub(crate) fn apply_to(self, mut options: AdsRequestOptions) -> AdsRequestOptions {
+        let Self {
+            cache_mode,
+            ohttp,
+            supports_redirect_ads,
+            ..
+        } = self;
+        if let Some(mode) = cache_mode {
+            options.cache_policy = options.cache_policy.with_mode(mode);
+        }
+        options.ohttp = ohttp.unwrap_or(options.ohttp);
+        options.supports_redirect_ads =
+            supports_redirect_ads.unwrap_or(options.supports_redirect_ads);
+        options
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct AdsClientBuilder {
     cache_db_path: Option<String>,
@@ -77,7 +95,7 @@ impl AdsClientBuilder {
             self.environment.clone().unwrap_or_default(),
             http_cache,
             self.user_agent.clone(),
-            self.effective_request_options(),
+            self.nimbus_config.apply_to(self.request_options.clone()),
         );
         AdsClient::new(
             client,
@@ -140,23 +158,6 @@ impl AdsClientBuilder {
             }
             None => DEFAULT_STORE_DB_PATH.to_string(),
         }
-    }
-
-    fn effective_request_options(&self) -> AdsRequestOptions {
-        let NimbusConfig {
-            cache_mode,
-            ohttp,
-            supports_redirect_ads,
-            ..
-        } = self.nimbus_config;
-        let mut options = self.request_options.clone();
-        if let Some(mode) = cache_mode {
-            options.cache_policy = options.cache_policy.with_mode(mode);
-        }
-        options.ohttp = ohttp.unwrap_or(options.ohttp);
-        options.supports_redirect_ads =
-            supports_redirect_ads.unwrap_or(options.supports_redirect_ads);
-        options
     }
 
     /// # Telemetry
@@ -288,7 +289,9 @@ mod tests {
         let (_, default_ttl, max_size) = builder.http_cache_settings();
         assert_eq!(default_ttl, Duration::from_secs(900));
         assert_eq!(max_size, ByteSize::mib(20));
-        let options = builder.effective_request_options();
+        let options = builder
+            .nimbus_config
+            .apply_to(builder.request_options.clone());
         assert_eq!(
             options.cache_policy,
             CachePolicy::NetworkFirst {
@@ -324,7 +327,10 @@ mod tests {
 
         for builder in [nimbus_first, nimbus_last] {
             assert_eq!(builder.http_cache_settings().1, Duration::from_secs(900));
-            assert!(!builder.effective_request_options().ohttp);
+            let options = builder
+                .nimbus_config
+                .apply_to(builder.request_options.clone());
+            assert!(!options.ohttp);
         }
     }
 
