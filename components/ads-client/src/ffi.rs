@@ -247,9 +247,6 @@ pub struct MozAdsCacheConfig {
 /// `adsClientStartup` feature unchanged, merging its enrollments first: a key
 /// must not be set by two live enrollments at the same time. Unknown keys and
 /// invalid values are logged and ignored.
-///
-/// To add a key, add a `NimbusSetting` variant and its `from_*` arm in
-/// `ffi/nimbus.rs`.
 #[derive(Clone, Debug, Default, uniffi::Record)]
 pub struct MozAdsNimbusConfig {
     #[uniffi(default)]

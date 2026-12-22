@@ -16,7 +16,6 @@ use crate::client::AdsRequestOptionOverride;
 use crate::http_cache::CachePolicy;
 
 impl MozAdsNimbusConfig {
-    /// The builder validates the values like any other setting.
     pub(crate) fn apply_to(&self, builder: &mut AdsClientBuilder) {
         let booleans = self
             .boolean_flags
@@ -84,7 +83,6 @@ impl NimbusSetting {
                 builder.cache_max_size(Some(max_size));
             }
             Self::CacheMode(mode) => {
-                // Only the mode changes: a TTL set by the app is kept.
                 let (CachePolicy::CacheFirst { ttl } | CachePolicy::NetworkFirst { ttl }) =
                     builder.request_options.cache_policy;
                 let cache_policy = MozAdsCachePolicy {
