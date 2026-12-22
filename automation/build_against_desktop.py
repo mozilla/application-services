@@ -249,7 +249,7 @@ if __name__ == "__main__":
     commit_group.add_argument(
         "--use-head",
         action=argparse.BooleanOptionalAction,
-        help="`application-services` commit to vendor into firefox. One of `--as-commit` or `--use-head` is required.",
+        help="Uses the current HEAD as the `application-services` commit to vendor into firefox. One of `--as-commit` or `--use-head` is required.",
     )
     
     parser.add_argument(
