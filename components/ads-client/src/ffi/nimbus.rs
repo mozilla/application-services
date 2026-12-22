@@ -16,9 +16,7 @@ use crate::client::AdsRequestOptionOverride;
 use crate::http_cache::CachePolicy;
 
 impl MozAdsNimbusConfig {
-    /// Applies each known key to `builder` through its usual setter, so the
-    /// builder validates the value like any other setting. Unknown keys and
-    /// invalid values are logged and ignored.
+    /// The builder validates the values like any other setting.
     pub(crate) fn apply_to(&self, builder: &mut AdsClientBuilder) {
         let booleans = self
             .boolean_flags
@@ -38,7 +36,6 @@ impl MozAdsNimbusConfig {
     }
 }
 
-/// A client setting read from a [`MozAdsNimbusConfig`] key, with a valid value.
 #[derive(Debug)]
 enum NimbusSetting {
     CacheMaxSize(ByteSize),
@@ -171,8 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn test_unknown_flags_are_ignored() {
-        // Unknown keys, and known keys in the map of another type.
+    fn test_unknown_and_mistyped_flags_are_ignored() {
         assert_defaults(&applied(MozAdsNimbusConfig {
             boolean_flags: HashMap::from([("notAFlag".to_string(), true)]),
             integer_flags: HashMap::from([("ohttp".to_string(), 1)]),

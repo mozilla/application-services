@@ -176,9 +176,8 @@ impl MozAdsClientBuilder {
         self
     }
 
-    /// Settings driven by Nimbus, for experiments and gradual rollouts. They
-    /// override the other settings, whatever the call order. See
-    /// [`MozAdsNimbusConfig`].
+    /// Settings driven by Nimbus. They override the other settings, whatever
+    /// the call order.
     pub fn nimbus_config(self: Arc<Self>, nimbus_config: MozAdsNimbusConfig) -> Arc<Self> {
         self.0.lock().nimbus_config = nimbus_config;
         self
@@ -243,28 +242,14 @@ pub struct MozAdsCacheConfig {
     pub max_size_mib: Option<u64>,
 }
 
-/// Settings driven by Nimbus, for experiments and gradual rollouts, passed to
-/// [`MozAdsClientBuilder::nimbus_config`]. Each app reads them from the
-/// `booleanFlags`, `integerFlags` and `stringFlags` variables of its
-/// `adsClientStartup` feature and passes them unchanged. When several
-/// enrollments set the feature, the app merges them into one config first: a
-/// key must not be set by two live enrollments at the same time.
+/// Settings driven by Nimbus, for experiments and gradual rollouts. Each app
+/// passes the `booleanFlags`, `integerFlags` and `stringFlags` of its
+/// `adsClientStartup` feature unchanged, merging its enrollments first: a key
+/// must not be set by two live enrollments at the same time. Unknown keys and
+/// invalid values are logged and ignored.
 ///
-/// Keys are camelCase. Each one drives an existing client setting, through the
-/// same validation:
-///
-/// - `booleanFlags`: `ohttp` and `supportsRedirectAds`, the defaults of the
-///   request options of the same name.
-/// - `integerFlags`: `cacheTtlSeconds` and `cacheMaxSizeMib`, as in
-///   [`MozAdsCacheConfig`].
-/// - `stringFlags`: `cacheMode`, `cacheFirst` or `networkFirst`, the default
-///   cache mode of requests.
-///
-/// `cacheTtlSeconds` and `cacheMaxSizeMib` must be greater than zero. Unknown
-/// keys and invalid values are logged and ignored, never an error. To add a key, add a `NimbusSetting`
-/// variant in `ffi/nimbus.rs`, parse it in the `from_*` function of its type
-/// and apply it in `apply_to`, adding the setting to `AdsClientBuilder` if it
-/// is new.
+/// To add a key, add a `NimbusSetting` variant and its `from_*` arm in
+/// `ffi/nimbus.rs`.
 #[derive(Clone, Debug, Default, uniffi::Record)]
 pub struct MozAdsNimbusConfig {
     #[uniffi(default)]
