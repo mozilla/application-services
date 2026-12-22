@@ -31,7 +31,6 @@ fn test_contract_image_prod() {
         vec![MozAdsPlacementRequest {
             iab_content: None,
             placement_id: "mock_billboard_1".to_string(),
-            new_mandatory_field: "test".to_string()
         }],
         None,
     );
@@ -58,7 +57,6 @@ fn test_contract_image_with_categories_prod() {
                 taxonomy: MozAdsIABContentTaxonomy::IAB3_0,
             }),
             placement_id: "mock_billboard_1".to_string(),
-            new_mandatory_field: "test".to_string()
         }],
         Some(MozAdsRequestOptions {
             flags: Some(std::collections::HashMap::from([(
@@ -164,7 +162,6 @@ fn test_contract_tile_prod() {
         vec![MozAdsPlacementRequest {
             iab_content: None,
             placement_id: "mock_tile_1".to_string(),
-            new_mandatory_field: "test".to_string()
         }],
         None,
     );
@@ -185,7 +182,6 @@ fn test_record_impression() {
             vec![MozAdsPlacementRequest {
                 placement_id: "mock_tile_1".to_string(),
                 iab_content: None,
-            new_mandatory_field: "test".to_string()
             }],
             None,
         )
@@ -214,7 +210,6 @@ fn test_record_click() {
             vec![MozAdsPlacementRequest {
                 placement_id: "mock_tile_1".to_string(),
                 iab_content: None,
-            new_mandatory_field: "test".to_string()
             }],
             None,
         )
@@ -239,7 +234,6 @@ fn test_report_ad() {
             vec![MozAdsPlacementRequest {
                 placement_id: "mock_tile_1".to_string(),
                 iab_content: None,
-            new_mandatory_field: "test".to_string()
             }],
             None,
         )
@@ -289,7 +283,6 @@ fn test_contract_tile_ohttp_prod() {
             vec![MozAdsPlacementRequest {
                 iab_content: None,
                 placement_id: "mock_tile_1".to_string(),
-            new_mandatory_field: "test".to_string()
             }],
             Some(MozAdsRequestOptions {
                 ohttp: Some(true),
