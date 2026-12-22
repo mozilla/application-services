@@ -4,6 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # Purpose: Run Firefox-iOS tests against this application-services working tree.
+# By default, this clones a temporary repo from `mozilla-mobile/firefox-ios`.
 # https://github.com/mozilla/application-services/blob/main/docs/howtos/locally-published-components-in-firefox-ios.md
 # Requirements:
 # - python
@@ -14,8 +15,8 @@
 # Usage: ./automation/build_against_ios.py
 # Arguments:
 #       --action                    => Can be either `run-tests` (default) or `build-without-testing`
-#       --remote-ios-repo-url       => Fetch firefox-ios repository from this URL instead. Exclusive with `use-local-firefox-ios`
-#       --use-local-firefox-ios     => Use a local firefox-ios repository instead (at the provided path). Exclusive with `remote-ios-repo-url`.
+#       --use-local-firefox-ios      => Use a local copy of firefox-ios instead of cloning a git repo it for iOS tests (cloning is the default). Exclusive with `remote-ios-repo-url`
+#       --remote-ios-repo-url       => Clone a different firefox-ios repository for iOS tests (defaults to mozilla-mobile/firefox-ios). Exclusive with `use-local-firefox-ios`
 #       --verbose                   => Includes the stdout of subprocesses (like the xcodebuild output, or other bootstrapping scripts)
 #       --clear-previous-bindings   => Clear existing uniffi binding swift files from both the iOS and A-S generated folders. Use if files were created that need to be cleared (eg: a file of a name that is no longer used).
 #       --clean-ios-caches          => Runs the code equivalent of Xcode's 'Clean Build Folder'
@@ -323,12 +324,12 @@ if __name__ == "__main__":
     group.add_argument(
         "--use-local-firefox-ios",
         metavar="LOCAL_IOS_REPO_PATH",
-        help="Use a local copy of firefox-ios instead of cloning it. Exclusive with `remote-ios-repo-url`",
+        help="Use a local copy of firefox-ios instead of cloning a git repo for iOS tests (cloning is the default). Exclusive with `remote-ios-repo-url`",
     )
     group.add_argument(
         "--remote-ios-repo-url",
         metavar="REMOTE_REPO_PATH",
-        help="Clone a different firefox-ios repository. Exclusive with `use-local-firefox-ios`",
+        help="Clone a different firefox-ios repository (defaults to mozilla-mobile/firefox-ios). Exclusive with `use-local-firefox-ios`",
     )
 
     parser.add_argument(
