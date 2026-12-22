@@ -47,6 +47,22 @@ impl Default for CachePolicy {
     }
 }
 
+impl CachePolicy {
+    pub fn with_mode(self, mode: CacheMode) -> Self {
+        let (Self::CacheFirst { ttl } | Self::NetworkFirst { ttl }) = self;
+        match mode {
+            CacheMode::CacheFirst => Self::CacheFirst { ttl },
+            CacheMode::NetworkFirst => Self::NetworkFirst { ttl },
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CacheMode {
+    CacheFirst,
+    NetworkFirst,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum HttpCacheError {
     #[error("Database error: {0}")]

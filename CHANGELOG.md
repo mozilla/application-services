@@ -7,6 +7,7 @@
 ### Ads-Client
 
 - Client-stored fallback default settings for request options (ohttp, blocks, etc) can now be stored on initialization with `MozAdsRequestOptions` or set with `set_request_options`. These settings can still be overridden on a request-to-request basis. As a result, fields like `blocks`, `flags`, `ohttp` are now `Option`. This is technically breaking, but Android/iOS do not currently pass options, and Desktop allows nullable easily.
+- The return structure of ads was changed slightly: `block_key` is made to be an `Option` and `priority` is made to be signed (`i32`).
 - `MozAdsPlacementRequest` now takes an Optional value for `count`. `MozAdsPlacementRequestCount` should be removed and replaced with `MozAdsPlacementRequest`. This applies to JS, Kotlin, and Swift.
 - `ffi::MozAdsReportReason` now has a variant with a field, making it no longer a simple enum in uniffi.
   Clients will need to construct a new instance when using this as an argument to `MozAdsClient::report_ad`.
@@ -52,8 +53,9 @@
 
 ### Ads-Client
 
-- Errors now also go through error-support. A network failure or timeout is counted in `expected_failures` under `ads-client`. Every other error is reported in the `rust-component-errors` ping, named after where it happened: `ads-client-<operation>` for the errors a method returns (e.g. `ads-client-request-ads`), and for the errors handled internally `ads-client-build-cache`, `ads-client-open-cache-file`, `ads-client-cache-lookup` (and `-store`, `-cleanup`, `-trim`), `ads-client-build-ads-store`, `ads-client-open-ads-store-file`, `ads-client-invalid-ad-item` and `ads-client-unexpected-ad-kind`. The existing error metrics are still recorded.
+- Errors now also go through error-support: network failures and timeouts are counted in `expected_failures`, and other errors are reported in the `rust-component-errors` ping under an `ads-client-*` name (e.g. `ads-client-request-ads`). The existing error metrics are still recorded.
 - A new request option `supports_redirect_ads` is added that is forwarded to MARS. This defaults to false (which doesn't get forwarded).
+- Added `nimbusConfig` to `MozAdsClientBuilder`, so apps can drive client settings from Nimbus for experiments and rollouts. The keys are listed in `USAGE.md`.
 
 ### Android
 

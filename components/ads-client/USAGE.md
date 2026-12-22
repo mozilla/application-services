@@ -40,6 +40,7 @@ Every setting is optional:
 | ------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | `environment` | Which MARS environment to talk to. Defaults to Prod, and outside a dev build it can only ever be Prod.                |                                        |
 | `cacheConfig` | Where and how much to cache. Without it, nothing is cached.                                                           | [Cache responses](#5-cache-responses)  |
+| `nimbusConfig` | Settings driven by Nimbus, for experiments and rollouts. They override the other settings.                          | [Drive settings from Nimbus](#drive-settings-from-nimbus) |
 | `telemetry`   | Where the client's metrics go. Without it, none are recorded.                                                         | [Record telemetry](#6-record-telemetry) |
 | `userAgent`   | The browser's user agent, used by OHTTP requests when the preflight returns none.                                     | [Keep requests private](#4-keep-requests-private-with-ohttp) |
 
@@ -50,6 +51,7 @@ Every setting is optional:
 class MozAdsClientBuilder {
     fun environment(environment: MozAdsEnvironment): MozAdsClientBuilder
     fun cacheConfig(cacheConfig: MozAdsCacheConfig): MozAdsClientBuilder
+    fun nimbusConfig(nimbusConfig: MozAdsNimbusConfig): MozAdsClientBuilder
     fun telemetry(telemetry: MozAdsTelemetry): MozAdsClientBuilder
     fun userAgent(userAgent: String): MozAdsClientBuilder
     fun build(): MozAdsClient
@@ -60,6 +62,7 @@ class MozAdsClientBuilder {
 class MozAdsClientBuilder {
     func environment(environment: MozAdsEnvironment) -> MozAdsClientBuilder
     func cacheConfig(cacheConfig: MozAdsCacheConfig) -> MozAdsClientBuilder
+    func nimbusConfig(nimbusConfig: MozAdsNimbusConfig) -> MozAdsClientBuilder
     func telemetry(telemetry: MozAdsTelemetry) -> MozAdsClientBuilder
     func userAgent(userAgent: String) -> MozAdsClientBuilder
     func build() -> MozAdsClient
@@ -70,9 +73,54 @@ class MozAdsClientBuilder {
 MozAdsClientBuilder()                  // → MozAdsClientBuilder
 builder.environment(environment)       // MozAdsEnvironment → MozAdsClientBuilder
 builder.cacheConfig(cacheConfig)       // MozAdsCacheConfig → MozAdsClientBuilder
+builder.nimbusConfig(nimbusConfig)     // MozAdsNimbusConfig → MozAdsClientBuilder
 builder.telemetry(telemetry)           // MozAdsTelemetry → MozAdsClientBuilder
 builder.userAgent(userAgent)           // string → MozAdsClientBuilder
 builder.build()                        // → MozAdsClient
+```
+
+</details>
+
+### Drive settings from Nimbus
+
+Some settings can be driven by Nimbus, to run experiments and gradual rollouts without an API change. Declare an `adsClientStartup` feature with three map variables, `booleanFlags`, `integerFlags` and `stringFlags`, and pass their values to `nimbusConfig` unchanged. When several enrollments set the feature, merge them into one config first. Don't let two live enrollments set the same key.
+
+| Map            | Key                   | What it sets                                                                             |
+| -------------- | --------------------- | ---------------------------------------------------------------------------------------- |
+| `booleanFlags` | `ohttp`               | The default of the `ohttp` request option. The app must already support OHTTP.            |
+| `booleanFlags` | `supportsRedirectAds` | The default of the `supportsRedirectAds` request option.                                 |
+| `integerFlags` | `cacheTtlSeconds`     | The cache's default TTL, as in `MozAdsCacheConfig`.                                      |
+| `integerFlags` | `cacheMaxSizeMib`     | The cache's maximum size, as in `MozAdsCacheConfig`.                                     |
+| `stringFlags`  | `cacheMode`           | The default cache mode of requests: `cacheFirst` or `networkFirst`.                      |
+
+These values override the ones set with the other builder methods, whatever the order of the calls. A value passed on a request still wins over a request default. `cacheTtlSeconds` and `cacheMaxSizeMib` must be greater than zero. Unknown keys and invalid values are logged and ignored.
+
+<details>
+<summary><code>MozAdsNimbusConfig</code></summary>
+
+```kotlin
+data class MozAdsNimbusConfig(
+    val booleanFlags: Map<String, Boolean> = emptyMap(),
+    val integerFlags: Map<String, Long> = emptyMap(),
+    val stringFlags: Map<String, String> = emptyMap(),
+)
+```
+
+```swift
+struct MozAdsNimbusConfig {
+    let booleanFlags: [String: Bool]     // default: [:]
+    let integerFlags: [String: Int64]    // default: [:]
+    let stringFlags: [String: String]    // default: [:]
+}
+```
+
+```javascript
+/**
+ * @typedef {Object} MozAdsNimbusConfig
+ * @property {Object<string, boolean>} booleanFlags - default: {}
+ * @property {Object<string, number>} integerFlags - default: {}
+ * @property {Object<string, string>} stringFlags - default: {}
+ */
 ```
 
 </details>
@@ -290,7 +338,7 @@ Every ad carries what you need to render it and where to send its events:
 
 ```kotlin
 data class MozAdsTile(
-    val blockKey: String,
+    val blockKey: String?,
     val callbacks: MozAdsCallbacks,
     val format: String,
     val imageUrl: String,
@@ -300,7 +348,7 @@ data class MozAdsTile(
 
 data class MozAdsImage(
     val altText: String?,
-    val blockKey: String,
+    val blockKey: String?,
     val callbacks: MozAdsCallbacks,
     val format: String,
     val imageUrl: String,
@@ -308,7 +356,7 @@ data class MozAdsImage(
 )
 
 data class MozAdsSpoc(
-    val blockKey: String,
+    val blockKey: String?,
     val callbacks: MozAdsCallbacks,
     val caps: MozAdsSpocFrequencyCaps,
     val domain: String,
@@ -336,7 +384,7 @@ data class MozAdsSpocRanking(
 
 ```swift
 struct MozAdsTile {
-    let blockKey: String
+    let blockKey: String?
     let callbacks: MozAdsCallbacks
     let format: String
     let imageUrl: String
@@ -346,7 +394,7 @@ struct MozAdsTile {
 
 struct MozAdsImage {
     let altText: String?
-    let blockKey: String
+    let blockKey: String?
     let callbacks: MozAdsCallbacks
     let format: String
     let imageUrl: String
@@ -354,7 +402,7 @@ struct MozAdsImage {
 }
 
 struct MozAdsSpoc {
-    let blockKey: String
+    let blockKey: String?
     let callbacks: MozAdsCallbacks
     let caps: MozAdsSpocFrequencyCaps
     let domain: String
@@ -374,7 +422,7 @@ struct MozAdsSpocFrequencyCaps {
 }
 
 struct MozAdsSpocRanking {
-    let priority: UInt32
+    let priority: Int32
     let personalizationModels: [String: UInt32]
     let itemScore: Double
 }
@@ -383,7 +431,7 @@ struct MozAdsSpocRanking {
 ```javascript
 /**
  * @typedef {Object} MozAdsTile
- * @property {string} blockKey
+ * @property {string|null} blockKey
  * @property {MozAdsCallbacks} callbacks
  * @property {string} format
  * @property {string} imageUrl
@@ -394,7 +442,7 @@ struct MozAdsSpocRanking {
 /**
  * @typedef {Object} MozAdsImage
  * @property {string|null} altText
- * @property {string} blockKey
+ * @property {string|null} blockKey
  * @property {MozAdsCallbacks} callbacks
  * @property {string} format
  * @property {string} imageUrl
@@ -403,7 +451,7 @@ struct MozAdsSpocRanking {
 
 /**
  * @typedef {Object} MozAdsSpoc
- * @property {string} blockKey
+ * @property {string|null} blockKey
  * @property {MozAdsCallbacks} callbacks
  * @property {MozAdsSpocFrequencyCaps} caps
  * @property {string} domain
@@ -915,6 +963,7 @@ client.requestTileAds(mozAdRequests, options?)        // → Object.<string, Moz
 | `MozAdsClient`                    | [Create the client](#1-create-the-client), [Method reference](#method-reference) |
 | `MozAdsClientBuilder`             | [Create the client](#1-create-the-client)                     |
 | `MozAdsEnvironment`               | [Create the client](#1-create-the-client)                     |
+| `MozAdsNimbusConfig`              | [Drive settings from Nimbus](#drive-settings-from-nimbus)     |
 | `MozAdsIABContent`                | [Target by content](#target-by-content)                       |
 | `MozAdsIABContentTaxonomy`        | [Target by content](#target-by-content)                       |
 | `MozAdsImage`                     | [Show the ad](#3-show-the-ad-then-report-back)                |
