@@ -23,7 +23,6 @@ mod ffi;
 pub mod http_cache;
 mod mars;
 mod non_empty_string;
-mod positive_integer;
 #[cfg(feature = "stateful")]
 pub mod request;
 pub mod telemetry;

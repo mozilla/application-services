@@ -4,6 +4,7 @@
 */
 
 use std::fmt::Display;
+use std::num::NonZeroU64;
 use std::time::Duration;
 
 use error_support::warn;
@@ -13,7 +14,6 @@ use crate::bytesize::ByteSize;
 use crate::client::builder::AdsClientBuilder;
 use crate::client::AdsRequestOptionOverride;
 use crate::http_cache::CachePolicy;
-use crate::positive_integer::PositiveInteger;
 
 impl MozAdsNimbusConfig {
     /// Applies each known key to `builder` through its usual setter, so the
@@ -58,7 +58,8 @@ impl NimbusSetting {
     }
 
     fn from_integer(key: &str, value: i64) -> Option<Self> {
-        match (key, PositiveInteger::new(value)) {
+        let positive = u64::try_from(value).ok().and_then(NonZeroU64::new);
+        match (key, positive) {
             ("cacheMaxSizeMib", Some(mib)) => Some(Self::CacheMaxSize(ByteSize::mib(mib.get()))),
             ("cacheTtlSeconds", Some(seconds)) => {
                 Some(Self::CacheTtl(Duration::from_secs(seconds.get())))

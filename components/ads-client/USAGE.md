@@ -93,7 +93,7 @@ Some settings can be driven by Nimbus, to run experiments and gradual rollouts w
 | `integerFlags` | `cacheMaxSizeMib`     | The cache's maximum size, as in `MozAdsCacheConfig`.                                     |
 | `stringFlags`  | `cacheMode`           | The default cache mode of requests: `cacheFirst` or `networkFirst`.                      |
 
-These values override the ones set with the other builder methods, whatever the order of the calls. A value passed on a request still wins over a request default. Integers must be greater than zero. Unknown keys and invalid values are logged and ignored.
+These values override the ones set with the other builder methods, whatever the order of the calls. A value passed on a request still wins over a request default. `cacheTtlSeconds` and `cacheMaxSizeMib` must be greater than zero. Unknown keys and invalid values are logged and ignored.
 
 <details>
 <summary><code>MozAdsNimbusConfig</code></summary>

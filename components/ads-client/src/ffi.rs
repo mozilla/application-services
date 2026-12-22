@@ -260,8 +260,8 @@ pub struct MozAdsCacheConfig {
 /// - `stringFlags`: `cacheMode`, `cacheFirst` or `networkFirst`, the default
 ///   cache mode of requests.
 ///
-/// Integers must be greater than zero. Unknown keys and invalid values are
-/// logged and ignored, never an error. To add a key, add a `NimbusSetting`
+/// `cacheTtlSeconds` and `cacheMaxSizeMib` must be greater than zero. Unknown
+/// keys and invalid values are logged and ignored, never an error. To add a key, add a `NimbusSetting`
 /// variant in `ffi/nimbus.rs`, parse it in the `from_*` function of its type
 /// and apply it in `apply_to`, adding the setting to `AdsClientBuilder` if it
 /// is new.
