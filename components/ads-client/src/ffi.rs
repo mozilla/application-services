@@ -77,6 +77,7 @@ pub struct MozAdsPlacementRequest {
     #[uniffi(default = None)]
     pub iab_content: Option<MozAdsIABContent>,
     pub placement_id: String,
+    #[uniffi(default = "None")]
     pub new_mandatory_field: String
 }
 
