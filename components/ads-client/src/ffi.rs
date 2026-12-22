@@ -77,6 +77,7 @@ pub struct MozAdsPlacementRequest {
     #[uniffi(default = None)]
     pub iab_content: Option<MozAdsIABContent>,
     pub placement_id: String,
+    pub new_mandatory_field: String
 }
 
 /// One placement to request `count` ads for. `placement_id` must be unique
