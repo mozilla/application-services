@@ -92,6 +92,17 @@ pub struct MozAdsCallbacks {
     pub report: Option<AdsClientUrl>,
 }
 
+/// DEPRECATED: To remove.
+/// One placement to request `count` ads for. `placement_id` must be unique
+/// within one request.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct MozAdsPlacementRequestWithCount {
+    pub count: u32,
+    #[uniffi(default = None)]
+    pub iab_content: Option<MozAdsIABContent>,
+    pub placement_id: String,
+}
+
 /// Configures and builds a [`MozAdsClient`].
 #[derive(uniffi::Object)]
 pub struct MozAdsClientBuilder(Mutex<MozAdsClientBuilderInner>);
