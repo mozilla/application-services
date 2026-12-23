@@ -12,7 +12,7 @@ kotlin = "2.5.0"
 coroutines = "1.11.0"
 
 # Mozilla
-android-components = "150.0.3"
+android-components = "162.0.2"
 glean = "72.0.0"
 rust-android-gradle = "0.11.0"
 
