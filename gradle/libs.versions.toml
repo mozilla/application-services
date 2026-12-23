@@ -18,7 +18,7 @@ rust-android-gradle = "0.11.0"
 
 # AndroidX
 annotation = "1.11.0"
-core = "1.19.1"
+core = "1.20.0"
 work = "2.12.0"
 
 # JNA
