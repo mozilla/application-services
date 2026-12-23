@@ -3,8 +3,6 @@
 * file, You can obtain one at http://mozilla.org/MPL/2.0/.
 */
 
-#[cfg(feature = "stateful")]
-use crate::MozAdsPlacementRequest;
 use crate::ads::{AdImage, AdImageOrSpoc, AdSpoc, AdTile};
 use crate::http_cache::CachePolicy;
 use crate::mars::ad_request::{AdPlacementRequest, AdRequestFlags, AdRequestRelevance};
@@ -14,6 +12,8 @@ use crate::mars::{MARSClient, ReportReason};
 use crate::telemetry::{self, ClientOperation};
 #[cfg(feature = "stateful")]
 use crate::worker::DispatchRequestType;
+#[cfg(feature = "stateful")]
+use crate::MozAdsPlacementRequest;
 #[cfg(feature = "stateful")]
 use crate::{
     ads::{Ad, PlacementId},
