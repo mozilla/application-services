@@ -20,10 +20,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import mozilla.appservices.remotesettings.RemoteSettingsService
 import mozilla.telemetry.glean.Glean
 import org.json.JSONObject
@@ -348,9 +346,7 @@ open class Nimbus(
 
     override fun applyPendingExperiments(initial: Boolean): Job =
         dbScope.launch {
-            withContext(NonCancellable) {
-                applyPendingExperimentsOnThisThread(initial)
-            }
+            applyPendingExperimentsOnThisThread(initial)
         }
 
     @WorkerThread
@@ -402,14 +398,12 @@ open class Nimbus(
         }
     }
 
-    internal suspend fun applyLocalExperimentsOnThisThread(experimentsJson: String?) {
-        withContext(NonCancellable) {
-            if (experimentsJson != null) {
-                setExperimentsLocallyOnThisThread(experimentsJson)
-                applyPendingExperimentsOnThisThread(initial = true)
-            } else {
-                initializeOnThisThread()
-            }
+    internal fun applyLocalExperimentsOnThisThread(experimentsJson: String?) {
+        if (experimentsJson != null) {
+            setExperimentsLocallyOnThisThread(experimentsJson)
+            applyPendingExperimentsOnThisThread(initial = true)
+        } else {
+            initializeOnThisThread()
         }
     }
 
