@@ -13,13 +13,14 @@ use crate::telemetry::{self, ClientOperation};
 #[cfg(feature = "stateful")]
 use crate::worker::DispatchRequestType;
 #[cfg(feature = "stateful")]
+use crate::MozAdsPlacementRequest;
+#[cfg(feature = "stateful")]
 use crate::{
     ads::{Ad, PlacementId},
     ads_store::AdsStore,
     client::error::BackgroundWorkerError,
     mars::error::FetchAdsError,
     worker::{self, BackgroundWorker, DispatchRequest},
-    MozAdsPlacementRequestWithCount,
 };
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
 use error::RequestAdsError;
@@ -152,7 +153,7 @@ impl AdsClient {
     )]
     pub fn prefetch_ads_dispatch(
         &self,
-        ad_requests: Vec<MozAdsPlacementRequestWithCount>,
+        ad_requests: Vec<MozAdsPlacementRequest>,
     ) -> Result<(), BackgroundWorkerError> {
         self.worker.dispatch(DispatchRequest::new(
             DispatchRequestType::RequestAds {
