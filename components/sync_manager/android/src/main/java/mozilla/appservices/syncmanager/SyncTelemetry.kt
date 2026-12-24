@@ -93,27 +93,27 @@ object SyncTelemetry {
             syncInfo.engines.forEach { engineInfo ->
                 when (engineInfo.name) {
                     "bookmarks" -> {
-                        individualBookmarksSync(syncTelemetry.uid, engineInfo)
+                        individualBookmarksSync(syncTelemetry, engineInfo)
                         submitBookmarksPing()
                     }
                     "history" -> {
-                        individualHistorySync(syncTelemetry.uid, engineInfo)
+                        individualHistorySync(syncTelemetry, engineInfo)
                         submitHistoryPing()
                     }
                     "passwords" -> {
-                        individualLoginsSync(syncTelemetry.uid, engineInfo)
+                        individualLoginsSync(syncTelemetry, engineInfo)
                         submitLoginsPing()
                     }
                     "creditcards" -> {
-                        individualCreditCardsSync(syncTelemetry.uid, engineInfo)
+                        individualCreditCardsSync(syncTelemetry, engineInfo)
                         submitCreditCardsPing()
                     }
                     "addresses" -> {
-                        individualAddressesSync(syncTelemetry.uid, engineInfo)
+                        individualAddressesSync(syncTelemetry, engineInfo)
                         submitAddressesPing()
                     }
                     "tabs" -> {
-                        individualTabsSync(syncTelemetry.uid, engineInfo)
+                        individualTabsSync(syncTelemetry, engineInfo)
                         submitTabsPing()
                     }
                     // TODO: fix
@@ -144,7 +144,7 @@ object SyncTelemetry {
                 if (engine.name != "history") {
                     return@eachEngine
                 }
-                individualHistorySync(ping.uid, engine)
+                individualHistorySync(ping, engine)
                 sendPing()
             }
         }
@@ -170,7 +170,7 @@ object SyncTelemetry {
                 if (engine.name != "passwords") {
                     return@eachEngine
                 }
-                individualLoginsSync(ping.uid, engine)
+                individualLoginsSync(ping, engine)
                 sendPing()
             }
         }
@@ -202,7 +202,7 @@ object SyncTelemetry {
                 if (engine.name != "bookmarks") {
                     return@eachEngine
                 }
-                individualBookmarksSync(ping.uid, engine)
+                individualBookmarksSync(ping, engine)
                 sendPing()
             }
         }
@@ -210,12 +210,13 @@ object SyncTelemetry {
     }
 
     @Suppress("ComplexMethod")
-    private fun individualLoginsSync(hashedFxaUid: String, engineInfo: EngineInfo) {
+    private fun individualLoginsSync(ping: SyncTelemetryPing, engineInfo: EngineInfo) {
         require(engineInfo.name == "passwords") { "Expected 'passwords', got ${engineInfo.name}" }
 
         LoginsSync.apply {
-            val base = BaseGleanSyncPing.fromEngineInfo(hashedFxaUid, engineInfo)
+            val base = BaseGleanSyncPing.fromEngineInfo(ping.uid, engineInfo)
             uid.set(base.uid)
+            ping.deviceId?.let { hashedDeviceId.set(it) }
             startedAt.set(base.startedAt)
             finishedAt.set(base.finishedAt)
             if (base.applied > 0U) {
@@ -246,12 +247,13 @@ object SyncTelemetry {
     }
 
     @Suppress("ComplexMethod")
-    private fun individualBookmarksSync(hashedFxaUid: String, engineInfo: EngineInfo) {
+    private fun individualBookmarksSync(ping: SyncTelemetryPing, engineInfo: EngineInfo) {
         require(engineInfo.name == "bookmarks") { "Expected 'bookmarks', got ${engineInfo.name}" }
 
         BookmarksSync.apply {
-            val base = BaseGleanSyncPing.fromEngineInfo(hashedFxaUid, engineInfo)
+            val base = BaseGleanSyncPing.fromEngineInfo(ping.uid, engineInfo)
             uid.set(base.uid)
+            ping.deviceId?.let { hashedDeviceId.set(it) }
             startedAt.set(base.startedAt)
             finishedAt.set(base.finishedAt)
             if (base.applied > 0U) {
@@ -284,12 +286,13 @@ object SyncTelemetry {
     }
 
     @Suppress("ComplexMethod")
-    private fun individualHistorySync(hashedFxaUid: String, engineInfo: EngineInfo) {
+    private fun individualHistorySync(ping: SyncTelemetryPing, engineInfo: EngineInfo) {
         require(engineInfo.name == "history") { "Expected 'history', got ${engineInfo.name}" }
 
         HistorySync.apply {
-            val base = BaseGleanSyncPing.fromEngineInfo(hashedFxaUid, engineInfo)
+            val base = BaseGleanSyncPing.fromEngineInfo(ping.uid, engineInfo)
             uid.set(base.uid)
+            ping.deviceId?.let { hashedDeviceId.set(it) }
             startedAt.set(base.startedAt)
             finishedAt.set(base.finishedAt)
             if (base.applied > 0U) {
@@ -320,12 +323,13 @@ object SyncTelemetry {
     }
 
     @Suppress("ComplexMethod")
-    private fun individualCreditCardsSync(hashedFxaUid: String, engineInfo: EngineInfo) {
+    private fun individualCreditCardsSync(ping: SyncTelemetryPing, engineInfo: EngineInfo) {
         require(engineInfo.name == "creditcards") { "Expected 'creditcards', got ${engineInfo.name}" }
 
         CreditcardsSync.apply {
-            val base = BaseGleanSyncPing.fromEngineInfo(hashedFxaUid, engineInfo)
+            val base = BaseGleanSyncPing.fromEngineInfo(ping.uid, engineInfo)
             uid.set(base.uid)
+            ping.deviceId?.let { hashedDeviceId.set(it) }
             startedAt.set(base.startedAt)
             finishedAt.set(base.finishedAt)
             if (base.applied > 0U) {
@@ -356,12 +360,13 @@ object SyncTelemetry {
     }
 
     @Suppress("ComplexMethod")
-    private fun individualAddressesSync(hashedFxaUid: String, engineInfo: EngineInfo) {
+    private fun individualAddressesSync(ping: SyncTelemetryPing, engineInfo: EngineInfo) {
         require(engineInfo.name == "addresses") { "Expected 'addresses', got ${engineInfo.name}" }
 
         AddressesSync.apply {
-            val base = BaseGleanSyncPing.fromEngineInfo(hashedFxaUid, engineInfo)
+            val base = BaseGleanSyncPing.fromEngineInfo(ping.uid, engineInfo)
             uid.set(base.uid)
+            ping.deviceId?.let { hashedDeviceId.set(it) }
             startedAt.set(base.startedAt)
             finishedAt.set(base.finishedAt)
             if (base.applied > 0U) {
@@ -392,12 +397,13 @@ object SyncTelemetry {
     }
 
     @Suppress("ComplexMethod")
-    private fun individualTabsSync(hashedFxaUid: String, engineInfo: EngineInfo) {
+    private fun individualTabsSync(ping: SyncTelemetryPing, engineInfo: EngineInfo) {
         require(engineInfo.name == "tabs") { "Expected 'tabs', got ${engineInfo.name}" }
 
         TabsSync.apply {
-            val base = BaseGleanSyncPing.fromEngineInfo(hashedFxaUid, engineInfo)
+            val base = BaseGleanSyncPing.fromEngineInfo(ping.uid, engineInfo)
             uid.set(base.uid)
+            ping.deviceId?.let { hashedDeviceId.set(it) }
             startedAt.set(base.startedAt)
             finishedAt.set(base.finishedAt)
             if (base.applied > 0U) {

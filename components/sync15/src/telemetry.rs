@@ -736,9 +736,7 @@ mod sync_tests {
 /// of apps which use these components, this payload is almost certainly not
 /// suitable for submitting directly. For example, we will always return a
 /// payload with exactly 1 sync, and it will not know certain other fields
-/// in the payload, such as the *hashed* FxA device ID (see
-/// https://searchfox.org/mozilla-central/rev/c3ebaf6de2d481c262c04bb9657eaf76bf47e2ac/services/sync/modules/browserid_identity.js#185
-/// for an example of how the device ID is constructed). The intention is that
+/// in the payload. The intention is that
 /// consumers of this will use this to create a "real" payload - eg, accumulating
 /// until some threshold number of syncs is reached, and contributing
 /// additional data which only the consumer knows.
@@ -747,6 +745,10 @@ pub struct SyncTelemetryPing {
     version: u32,
 
     uid: Option<String>,
+
+    /// The hashed FxA device ID, computed the same way as Desktop.
+    #[serde(rename = "deviceID", skip_serializing_if = "Option::is_none")]
+    device_id: Option<String>,
 
     #[serde(skip_serializing_if = "Vec::is_empty")]
     events: Vec<Event>,
@@ -772,6 +774,10 @@ impl SyncTelemetryPing {
         self.uid = Some(uid);
     }
 
+    pub fn device_id(&mut self, device_id: String) {
+        self.device_id = Some(device_id);
+    }
+
     pub fn sync(&mut self, mut s: SyncTelemetry) {
         s.finished();
         self.syncs.push(s);
@@ -792,6 +798,7 @@ mod ping_tests {
         s.engine(engine);
         let mut p = SyncTelemetryPing::new();
         p.uid("user-id".into());
+        p.device_id("device-id".into());
         p.sync(s);
         let event = Event::new("foo", "bar");
         p.event(event);
@@ -808,6 +815,7 @@ mod ping_tests {
                     "when": 0.0
                 }],
                 "uid": "user-id",
+                "deviceID": "device-id",
                 "version": 1
             }),
         );
