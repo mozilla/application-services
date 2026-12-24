@@ -3,29 +3,32 @@
 * file, You can obtain one at http://mozilla.org/MPL/2.0/.
 */
 
+#[cfg(feature = "stateful")]
+use crate::ads::{Ad, PlacementId};
 use crate::ads::{AdImage, AdImageOrSpoc, AdSpoc, AdTile};
+#[cfg(feature = "stateful")]
+use crate::ads_store::AdsStore;
+#[cfg(feature = "stateful")]
+use crate::client::error::BackgroundWorkerError;
 use crate::http_cache::CachePolicy;
 use crate::mars::ad_request::{AdPlacementRequest, AdRequestFlags, AdRequestRelevance};
 use crate::mars::ad_response::AdResponse;
+#[cfg(feature = "stateful")]
+use crate::mars::error::FetchAdsError;
 use crate::mars::error::{RecordClickError, RecordImpressionError, ReportAdError};
 use crate::mars::{MARSClient, ReportReason};
 use crate::telemetry::{self, ClientOperation};
 #[cfg(feature = "stateful")]
 use crate::worker::DispatchRequestType;
 #[cfg(feature = "stateful")]
-use crate::{
-    ads::{Ad, PlacementId},
-    ads_store::AdsStore,
-    client::error::BackgroundWorkerError,
-    mars::error::FetchAdsError,
-    worker::{self, BackgroundWorker, DispatchRequest},
-    MozAdsPlacementRequestWithCount,
-};
+use crate::worker::{self, BackgroundWorker, DispatchRequest};
 use context_id::{ContextIDComponent, DefaultContextIdCallback};
 use error::RequestAdsError;
 use sql_support::open_database;
 use std::collections::HashMap;
 use std::sync::Arc;
+#[cfg(feature = "stateful")]
+use std::time::Duration;
 use url::Url;
 use uuid::Uuid;
 
@@ -146,30 +149,58 @@ impl AdsClient {
     }
 
     #[cfg(feature = "stateful")]
-    #[expect(
-        dead_code,
-        reason = "`prefetch_ads_dispatch` will be called when FFI function layer is added"
-    )]
     pub fn prefetch_ads_dispatch(
         &self,
-        ad_requests: Vec<MozAdsPlacementRequestWithCount>,
+        ad_requests: Vec<AdPlacementRequest>,
+        option_overrides: Option<AdsRequestOptionOverride>,
     ) -> Result<(), BackgroundWorkerError> {
         self.worker.dispatch(DispatchRequest::new(
             DispatchRequestType::RequestAds {
-                ad_requests: ad_requests.into_iter().map(|x| (&x).into()).collect(),
+                ad_requests: ad_requests.into_iter().collect(),
             },
-            None,
+            option_overrides,
         ))?;
         Ok(())
     }
 
     #[cfg(feature = "stateful")]
-    #[expect(
-        dead_code,
-        reason = "`get_stored_ads` will be called when FFI function layer is added"
-    )]
+    pub fn get_stored_ads_of_type<T: TryFrom<Ad>>(
+        &self,
+        placement_id: &PlacementId,
+    ) -> Option<Vec<T>> {
+        Some(
+            self.get_stored_ads(placement_id)?
+                .into_iter()
+                .filter_map(|ad| T::try_from(ad).ok())
+                .collect(),
+        )
+    }
+
+    #[cfg(feature = "stateful")]
     pub fn get_stored_ads(&self, placement_id: &PlacementId) -> Option<Vec<Ad>> {
         self.inner.get_stored_ads(placement_id)
+    }
+
+    #[cfg(feature = "stateful")]
+    pub fn ping_background_worker(
+        &self,
+        timeout: Option<Duration>,
+    ) -> Result<(), BackgroundWorkerError> {
+        use std::sync::mpsc;
+
+        let (tx, rx) = mpsc::sync_channel(0);
+        self.worker.dispatch(DispatchRequest::new(
+            DispatchRequestType::Ping(tx.into()),
+            None,
+        ))?;
+
+        if let Some(timeout) = timeout {
+            rx.recv_timeout(timeout)
+                .map_err(BackgroundWorkerError::from)?;
+        } else {
+            rx.recv().map_err(|_| BackgroundWorkerError::Closed)?;
+        }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -238,6 +269,9 @@ impl AdsClientInner {
         click_url: Url,
         ohttp: Option<bool>,
     ) -> Result<(), RecordClickError> {
+        // TODO: record_click will require a stateful implementation that is branched on cfg!(feature = "stateful"), + tests.
+        // (This will be either sync, by waiting for the response from the background worker, or fire-and-forget).
+
         // TODO: Re-enable cache invalidation behind a Nimbus experiment.
         // The mobile team has requested this be temporarily disabled.
         // let mut click_url = click_url.clone();
@@ -259,6 +293,9 @@ impl AdsClientInner {
         impression_url: Url,
         ohttp: Option<bool>,
     ) -> Result<(), RecordImpressionError> {
+        // TODO: record_impression will require a stateful implementation that is branched on cfg!(feature = "stateful"), + tests.
+        // (This will be either sync, by waiting for the response from the background worker, or fire-and-forget).
+
         // TODO: Re-enable cache invalidation behind a Nimbus experiment.
         // The mobile team has requested this be temporarily disabled.
         // let mut impression_url = impression_url.clone();
@@ -304,6 +341,9 @@ impl AdsClientInner {
         reason: ReportReason,
         ohttp: Option<bool>,
     ) -> Result<(), ReportAdError> {
+        // TODO: report_ad will require a stateful implementation that is branched on cfg!(feature = "stateful"), + tests.
+        // (This will be either sync, by waiting for the response from the background worker, or fire-and-forget).
+
         self.client
             .report_ad(report_url, reason, ohttp)
             .inspect_err(|e| {

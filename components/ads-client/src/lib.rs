@@ -8,7 +8,7 @@ use std::{collections::HashMap, sync::Arc};
 use client::error::ComponentError;
 use error_support::handle_error;
 use mars::error::CallbackRequestError;
-pub use url::Url as AdsClientUrl;
+use url::Url as AdsClientUrl;
 
 use client::AdsClient;
 use http_cache::CachePolicy;
@@ -29,6 +29,10 @@ pub mod telemetry;
 #[cfg(feature = "stateful")]
 pub mod worker;
 
+#[cfg(feature = "stateful")]
+pub use crate::ads::PlacementId;
+#[cfg(feature = "stateful")]
+use crate::ads::{AdImage, AdSpoc, AdTile};
 pub use ffi::*;
 
 /// Path that makes SQLite open a private in-memory database.
@@ -44,6 +48,9 @@ uniffi::custom_type!(AdsClientUrl, String, {
     try_lift: |val| Ok(AdsClientUrl::parse(&val)?),
     lower: |obj| obj.as_str().to_owned(),
 });
+#[cfg(feature = "stateful")]
+uniffi::custom_type!(PlacementId, String);
+
 /// Requests ads from MARS and records their clicks, impressions and reports.
 /// Build it with [`MozAdsClientBuilder`], ideally once per app.
 #[derive(uniffi::Object)]
@@ -204,6 +211,64 @@ impl MozAdsClient {
     #[uniffi::method()]
     pub fn set_request_options(&self, new_options: MozAdsRequestOptions) -> AdsClientApiResult<()> {
         self.inner.set_request_options(new_options);
+        Ok(())
+    }
+}
+
+#[cfg(feature = "stateful")]
+#[uniffi::export]
+impl MozAdsClient {
+    /// Requests one tile ad per placement. The result is keyed by
+    /// `placement_id` and leaves out placements with no ad.
+    #[handle_error(ComponentError)]
+    #[uniffi::method(default(options = None))]
+    pub fn prefetch_ads(
+        &self,
+        moz_ad_requests: Vec<MozAdsPlacementRequestWithCount>,
+        options: Option<MozAdsRequestOptions>,
+    ) -> AdsClientApiResult<()> {
+        let ad_requests: Vec<AdPlacementRequest> = moz_ad_requests.iter().map(Into::into).collect();
+        let req_options = options.map(Into::into);
+        self.inner.prefetch_ads_dispatch(ad_requests, req_options)?;
+        Ok(())
+    }
+
+    // Queries the ad store for prefetched `MozAdsImage` ads, by placement.
+    // The store may have other variants of ads under this placement, but those will not be returned.
+    // Returns None if no such ad exists, or it has not been prefetched yet.
+    #[uniffi::method()]
+    pub fn query_image_ads(&self, placement_id: PlacementId) -> Option<Vec<MozAdsImage>> {
+        let ads: Vec<AdImage> = self.inner.get_stored_ads_of_type(&placement_id)?;
+        Some(ads.into_iter().map(MozAdsImage::from).collect())
+    }
+
+    // Queries the ad store for prefetched `MozAdsSpoc` ads, by placement.
+    // The store may have other variants of ads under this placement, but those will not be returned.
+    // Returns None if no such ad exists, or it has not been prefetched yet.
+    #[uniffi::method()]
+    pub fn query_spoc_ads(&self, placement_id: PlacementId) -> Option<Vec<MozAdsSpoc>> {
+        let ads: Vec<AdSpoc> = self.inner.get_stored_ads_of_type(&placement_id)?;
+        Some(ads.into_iter().map(MozAdsSpoc::from).collect())
+    }
+
+    // Queries the ad store for prefetched `MozAdsTile` ads, by placement.
+    // The store may have other variants of ads under this placement, but those will not be returned.
+    // Returns None if no such ad exists, or it has not been prefetched yet.
+    #[uniffi::method()]
+    pub fn query_tile_ads(&self, placement_id: PlacementId) -> Option<Vec<MozAdsTile>> {
+        let ads: Vec<AdTile> = self.inner.get_stored_ads_of_type(&placement_id)?;
+        Some(ads.into_iter().map(MozAdsTile::from).collect())
+    }
+
+    // Pings the background worker and waits for a response back.
+    // Because the background worker is synchronous, this returns if the worker is empty,
+    // making it useful to wait and ensure all tasks are completed/flushed.
+    #[handle_error(ComponentError)]
+    pub fn ping_background_worker(
+        &self,
+        timeout: Option<std::time::Duration>,
+    ) -> AdsClientApiResult<()> {
+        self.inner.ping_background_worker(timeout)?;
         Ok(())
     }
 }
