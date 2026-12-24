@@ -2,14 +2,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use std::fs::{OpenOptions, create_dir_all};
 use std::io::Write;
 use std::path::Path;
+use std::process::Command;
 use std::thread::sleep;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use nimbus_fml::intermediate_representation::FeatureManifest;
-use serde_json::{Value, json};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
 use termcolor::{Color, ColorChoice, ColorSpec, StandardStream, WriteColor};
 
 use crate::os;
@@ -37,6 +40,12 @@ pub(crate) fn process_cmd(cmd: &AppCommand) -> Result<bool> {
             feature_id,
             output,
         } => manifest.print_defaults(feature_id.as_ref(), output.as_ref())?,
+        AppCommand::DumpClient {
+            app,
+            output_directory,
+            include_database,
+            quiet,
+        } => app.dump_client(output_directory.as_deref(), *include_database, *quiet)?,
         AppCommand::Enroll {
             app,
             params,
@@ -58,6 +67,11 @@ pub(crate) fn process_cmd(cmd: &AppCommand) -> Result<bool> {
             preserve_nimbus_db,
             open,
         )?,
+        AppCommand::EvalJexl {
+            app,
+            expression,
+            open,
+        } => app.eval_jexl(expression, open)?,
         AppCommand::ExtractFeatures {
             experiment,
             branch,
@@ -74,7 +88,6 @@ pub(crate) fn process_cmd(cmd: &AppCommand) -> Result<bool> {
             *multi,
             output.as_ref(),
         )?,
-
         AppCommand::FetchList { list, file } => list.fetch_list(file.as_ref())?,
         AppCommand::FmlPassthrough { cmd } => cmd.dispatch().map(|_| true)?,
         AppCommand::Info { experiment, output } => experiment.print_info(output.as_ref())?,
@@ -93,11 +106,6 @@ pub(crate) fn process_cmd(cmd: &AppCommand) -> Result<bool> {
             manifest,
             experiment,
         } => params.validate_experiment(manifest, experiment)?,
-        AppCommand::EvalJexl {
-            app,
-            expression,
-            open,
-        } => app.eval_jexl(expression, open)?,
     };
 
     Ok(status)
@@ -254,6 +262,111 @@ impl LaunchableApp {
         self.launch(Default::default(), open)
     }
 
+    fn dump_client(
+        &self,
+        output_directory: Option<&Path>,
+        include_database: bool,
+        quiet: bool,
+    ) -> Result<bool> {
+        if !self
+            .build_launch_cmd(LaunchProtocol::dumping_client(include_database))?
+            .output()?
+            .status
+            .success()
+        {
+            bail!("Failed to generate client dump");
+        }
+
+        let rsp = self.capture_output("CLIENT_DUMP: ")?;
+        let result = deserialize_result(&rsp)?;
+
+        match result {
+            Ok(value) => {
+                let rsp: DumpClientResponse =
+                    serde_json::from_value(value).context("Could not parse client dump")?;
+
+                self.handle_client_dump(rsp, output_directory, include_database, quiet)?;
+
+                Ok(true)
+            }
+
+            Err(e) => {
+                let mut stdout = StandardStream::stdout(ColorChoice::Auto);
+                write_err(&mut stdout, "Error", &e)?;
+                Ok(false)
+            }
+        }
+    }
+
+    fn handle_client_dump(
+        &self,
+        rsp: DumpClientResponse,
+        output_directory: Option<&Path>,
+        include_database: bool,
+        quiet: bool,
+    ) -> Result<()> {
+        let mut stdout = StandardStream::stdout(ColorChoice::Auto);
+
+        if !quiet {
+            write_info(&mut stdout, "Targeting Context:")?;
+            println!("{}", serde_json::to_string_pretty(&rsp.targeting_context)?);
+        }
+
+        if let Some(output_directory) = output_directory {
+            create_dir_all(output_directory).with_context(|| {
+                format!(
+                    "Could not create directory `{}'",
+                    output_directory.display()
+                )
+            })?;
+
+            let context_path = output_directory.join("targeting_context.json");
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&context_path)
+                .with_context(|| {
+                    format!("Could not open `{}' for writing", context_path.display())
+                })?;
+
+            serde_json::to_writer_pretty(&mut f, &rsp.targeting_context).with_context(|| {
+                format!(
+                    "Could not write targeting context to `{}'",
+                    context_path.display()
+                )
+            })?;
+
+            write_info(
+                &mut stdout,
+                &format!("Targeting context written to {}", context_path.display()),
+            )?;
+        }
+
+        if include_database && let Some(output_directory) = output_directory {
+            match rsp.db_path {
+                Some(device_db_path) => {
+                    let db_dir = output_directory.join("db");
+                    create_dir_all(&db_dir).with_context(|| {
+                        format!("Could not create directory `{}'", db_dir.display())
+                    })?;
+
+                    let db_path = output_directory.join("data.safe.bin");
+                    self.copy_file_from_device(&device_db_path, &db_path)?;
+
+                    write_info(
+                        &mut stdout,
+                        &format!("Database written to {}", db_path.display()),
+                    )?;
+                }
+
+                None => bail!("Client dump did not include database path"),
+            }
+        }
+
+        Ok(())
+    }
+
     fn eval_jexl(&self, expression: &str, open: &AppOpenArgs) -> Result<bool> {
         match self {
             Self::Android(app) => {
@@ -280,20 +393,47 @@ impl LaunchableApp {
             return Err(anyhow!("Could not evaluate JEXL expression"));
         }
 
+        let rsp = self.capture_output("JEXL_RESULT: ")?;
+        let result = deserialize_result(&rsp)?;
+
+        match result {
+            Ok(value) => {
+                if let Some(b) = value.as_bool() {
+                    write_ok(&mut stdout, &b.to_string())?;
+                } else {
+                    write_info(
+                        &mut stdout,
+                        &format!(
+                            "Did not evaluate to a boolean: {}",
+                            serde_json::to_string_pretty(&value)?
+                        ),
+                    )?;
+                }
+                Ok(true)
+            }
+            Err(e) => {
+                write_err(&mut stdout, "Error", &e)?;
+                Ok(false)
+            }
+        }
+    }
+
+    fn capture_output(&self, prefix: &str) -> Result<String> {
+        let mut stdout = StandardStream::stdout(ColorChoice::Auto);
         write_info(&mut stdout, "Waiting for result...")?;
 
         const MAX_RETRIES: u32 = 3;
         const SLEEP_DURATION: Duration = Duration::from_secs(3);
 
         let mut attempt = 1;
-        let rsp = loop {
+        loop {
             sleep(SLEEP_DURATION);
 
-            match self.try_capture_jexl_result()? {
-                Some(rsp) => break rsp,
+            match self.try_capture_output(prefix)? {
+                Some(rsp) => break Ok(rsp),
                 None => {
                     if attempt >= MAX_RETRIES {
-                        bail!("Failed to find JEXL result in logs after {attempt} attempts")
+                        bail!("Failed to find output in logs after {attempt} attempts")
                     }
 
                     write_info(
@@ -304,64 +444,46 @@ impl LaunchableApp {
                     attempt += 1;
                 }
             }
-        };
-
-        let rsp: serde_json::Value =
-            serde_json::from_str(&rsp).context("Could not deserialize JSON response")?;
-
-        let rsp = rsp.as_object().context("Expected object")?;
-
-        let success = rsp
-            .get("success")
-            .context("Unexpected response: no success key")?
-            .as_bool()
-            .context("Unexpected response: success is not bool")?;
-
-        if success {
-            let result = rsp
-                .get("result")
-                .context("Unexpected response: no result key for successful evaluation")?;
-
-            if let Some(v) = result.as_bool() {
-                write_ok(&mut stdout, &v.to_string())?;
-            } else {
-                write_info(
-                    &mut stdout,
-                    &format!(
-                        "Did not evaluate to a boolean: {}",
-                        serde_json::to_string_pretty(result)?
-                    ),
-                )?;
-            }
-
-            Ok(true)
-        } else {
-            let error = rsp
-                .get("error")
-                .context("Unexpected response: no error key for unsuccessful evaluation")?
-                .as_str()
-                .context("Unexpected response: error is not a string")?;
-
-            write_err(&mut stdout, "Error", error)?;
-            Ok(false)
         }
     }
 
-    fn try_capture_jexl_result(&self) -> Result<Option<String>> {
+    fn try_capture_output(&self, prefix: &str) -> Result<Option<String>> {
         let output = match self {
-            Self::Android(android_app) => android_app.try_capture_jexl_result_logs()?,
-            Self::Ios(ios_app) => ios_app.try_capture_jexl_result_logs()?,
+            Self::Android(android_app) => android_app.try_capture_output()?,
+            Self::Ios(ios_app) => ios_app.try_capture_output()?,
         };
 
         let logs = String::from_utf8_lossy(&output);
 
         for line in logs.lines().rev() {
-            if let Some((_, json)) = line.split_once("JEXL_RESULT: ") {
+            if let Some((_, json)) = line.split_once(prefix) {
                 return Ok(Some(json.into()));
             }
         }
 
         Ok(None)
+    }
+
+    fn build_launch_cmd(&self, protocol: LaunchProtocol) -> Result<Command> {
+        match self {
+            Self::Android(android_app) => android_app.build_launch_cmd(protocol),
+            Self::Ios(ios_app) => {
+                if !os::is_macos() {
+                    bail!("nimbus-cli can only drive iOS applications on macOS");
+                }
+
+                ios_app.build_launch_cmd(protocol)
+            }
+        }
+    }
+
+    fn copy_file_from_device(&self, device_path: &str, target_path: &Path) -> Result<()> {
+        match self {
+            Self::Android(android_app) => {
+                android_app.copy_file_from_device(device_path, target_path)
+            }
+            Self::Ios(_) => Err(anyhow!("Unuspported operation")),
+        }
     }
 
     fn launch(&self, app_protocol: LaunchProtocol, open: &AppOpenArgs) -> Result<bool> {
@@ -387,18 +509,11 @@ impl LaunchableApp {
             return Ok(true);
         }
 
-        let mut cmd = match self {
-            Self::Android(android_app) => android_app.build_launch_cmd(app_protocol)?,
-            Self::Ios(ios_app) => {
-                if !os::is_macos() {
-                    bail!("nimbus-cli can only drive iOS applications on macOS");
-                }
-
-                ios_app.build_launch_cmd(app_protocol)?
-            }
-        };
-
-        Ok(cmd.spawn()?.wait()?.success())
+        Ok(self
+            .build_launch_cmd(app_protocol)?
+            .spawn()?
+            .wait()?
+            .success())
     }
 }
 
@@ -455,5 +570,41 @@ impl NimbusApp {
             bail!("At least one error detected");
         }
         Ok(true)
+    }
+}
+
+#[derive(Deserialize)]
+struct DumpClientResponse {
+    targeting_context: Map<String, Value>,
+    db_path: Option<String>,
+}
+
+fn deserialize_result(s: &str) -> Result<Result<serde_json::Value, String>> {
+    let rsp: Value = serde_json::from_str(s).context("Could not deserialize JSON response")?;
+
+    let Value::Object(mut rsp) = rsp else {
+        bail!("Expected JSON response to be object");
+    };
+
+    let success = rsp
+        .get("success")
+        .context("Unexpected response: no success key")?
+        .as_bool()
+        .context("Unexpected response: success is not bool")?;
+
+    if success {
+        let value = rsp
+            .get_mut("result")
+            .context("Unexpected response: no result key")?
+            .take();
+        Ok(Ok(value))
+    } else {
+        match rsp
+            .get_mut("error")
+            .context("Unexpected response: no error key")?
+        {
+            Value::String(s) => Ok(Err(std::mem::take(s))),
+            _ => Err(anyhow!("Unexpected response: error is not a string")),
+        }
     }
 }

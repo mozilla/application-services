@@ -43,6 +43,7 @@
 
 - nimbus-cli now supports physical iOS devices. This support is limited to arm64 macOS and requires XCode 27+. ([#7854](https://github.com/mozilla/application-services/pull/7854))
 - Added `NimbusClient::set_locale` and `Nimbus.setLocale` to update the locale and refresh cached localized feature values at runtime. Android and iOS consumers with update callbacks registered are notified for the features of active experiments. ([#7910](https://github.com/mozilla/application-services/pull/7910))
+- nimbus-cli now has a `dump-client` command that will dump the targeting context and client database. At the moment it is only supported on Android. ([#7924](https://github.com/mozilla/application-services/pull/7924))
 
 ### Viaduct
 

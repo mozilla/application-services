@@ -39,6 +39,9 @@ pub enum LaunchAction<'a> {
 
     /// Evaluate the given JEXL expression and print the result.
     EvalJexl(&'a str),
+
+    /// Dump the targeting context and the Nimbus database.
+    DumpClient { include_database: bool }
 }
 
 impl<'a> LaunchProtocol<'a> {
@@ -52,6 +55,13 @@ impl<'a> LaunchProtocol<'a> {
     pub fn evaluating_jexl(jexl_expression: &'a str) -> Self {
         Self {
             action: Some(LaunchAction::EvalJexl(jexl_expression)),
+            ..Default::default()
+        }
+    }
+
+    pub fn dumping_client(include_database: bool) -> Self {
+        Self {
+            action: Some(LaunchAction::DumpClient { include_database }),
             ..Default::default()
         }
     }

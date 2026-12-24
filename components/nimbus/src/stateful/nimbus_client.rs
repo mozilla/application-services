@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use once_cell::sync::OnceCell;
 use remote_settings::RemoteSettingsService;
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -1095,10 +1096,67 @@ impl NimbusClient {
         result
     }
 
+    pub fn dump_client(&self) -> Result<NimbusClientDump> {
+        #[derive(Serialize)]
+        pub struct NimbusTargetingContextDump {
+            pub attributes: JsonObject,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            pub user_set_prefs: Option<Vec<String>>,
+        }
+
+        let state = self.mutable_state.lock().unwrap();
+        let attributes = serde_json::to_value(&state.targeting_attributes)
+            .map_err(|e| {
+                NimbusError::JSONError(
+                    "attributes nimbus::stateful::NimbusClient::dump_client".into(),
+                    e.to_string(),
+                )
+            })?
+            .as_object_mut()
+            .map(std::mem::take)
+            .expect("attributes are an object");
+
+        let user_set_prefs = self
+            .gecko_prefs
+            .as_ref()
+            .map(|gecko_prefs| gecko_prefs.get_user_set_prefs());
+
+        let targeting_context_dump = NimbusTargetingContextDump {
+            attributes,
+            user_set_prefs,
+        };
+        let targeting_context = serde_json::to_value(&targeting_context_dump)
+            .map_err(|e| {
+                NimbusError::JSONError(
+                    "targeting_context nimbus::stateful::NimbusClient::dump_client".into(),
+                    e.to_string(),
+                )
+            })?
+            .as_object_mut()
+            .map(std::mem::take)
+            .expect("targeting_context is an object");
+
+        let db_path = self.db_path.join("db").join("data.safe.bin");
+        let db_path: String = db_path
+            .to_str()
+            .ok_or_else(|| NimbusError::InvalidPath(db_path.display().to_string()))?
+            .into();
+
+        Ok(NimbusClientDump {
+            targeting_context,
+            db_path,
+        })
+    }
+
     #[cfg(test)]
     pub fn get_experiment_enrollment(&self, slug: &str) -> Result<Option<ExperimentEnrollment>> {
         self.database_cache.get_experiment_enrollment(slug)
     }
+}
+
+pub struct NimbusClientDump {
+    pub targeting_context: JsonObject,
+    pub db_path: String,
 }
 
 pub fn get_active_enrollments<P: AsRef<Path>>(db_path: &P) -> Result<Vec<EnrollmentSlugs>> {
