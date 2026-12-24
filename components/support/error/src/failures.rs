@@ -5,12 +5,13 @@
 // The unused warnings will go away once we uncomment the code in `ExpectedFailure::increment`
 #![allow(unused)]
 
-use crate::glean_metrics;
+use crate::{glean_metrics, test_counters};
 
 /// Represents an expected failure
 ///
 /// This is used for things that we know will go wrong without any code errors:
 /// network errors, disk corruption, etc.
+#[derive(uniffi::Enum, Clone, Copy)]
 pub enum ExpectedFailure {
     /// Network request timed out
     NetworkTimeout,
@@ -26,6 +27,7 @@ impl ExpectedFailure {
     /// `component_name` must match one of the key labels from the `expected_failures` metric,
     /// defined in components/support/error/metrics.yaml.
     pub fn increment(&self, component_name: impl Into<String>) {
+        test_counters::increment_expected_failure_count(*self);
         // Temporarily disabled until https://bugzilla.mozilla.org/show_bug.cgi?id=2100522 is fixed
         // glean_metrics::rust_component_errors::expected_failures
         //     .get(component_name.into(), self.category().to_string())
