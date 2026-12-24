@@ -44,10 +44,6 @@ impl Client {
             .send_request(request, self.settings.clone())
             .await
     }
-
-    pub fn send_sync(&self, request: Request) -> Result<Response> {
-        pollster::block_on(self.send(request))
-    }
 }
 
 #[cfg(feature = "ohttp")]
@@ -70,8 +66,18 @@ impl Client {
     }
 }
 
-/// Private Methods
+/// Methods we don't want to export via UniFFI
+///
+/// These are private methods and methods that we only want to call from Rust.
 impl Client {
+    /// Send a request, using `pollster::block_on` to make this a sync call.
+    ///
+    /// This exists so that existing components can send requests synchronously.
+    /// It's not exported via UniFFI since we want consumers to use the async interface.
+    pub fn send_sync(&self, request: Request) -> Result<Response> {
+        pollster::block_on(self.send(request))
+    }
+
     fn set_user_agent(&self, request: &mut Request) -> Result<()> {
         if let Some(user_agent) = &self.settings.user_agent {
             request.headers.insert_if_missing(USER_AGENT, user_agent)?;
