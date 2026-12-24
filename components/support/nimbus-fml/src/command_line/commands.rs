@@ -14,6 +14,7 @@ pub enum CliCmd {
     Generate(GenerateStructCmd),
     GenerateExperimenter(GenerateExperimenterManifestCmd),
     GenerateSingleFileManifest(GenerateSingleFileManifestCmd),
+    GenerateTargetingContext(GenerateTargetingContextCmd),
     FetchFile(LoaderConfig, String),
     Validate(ValidateCmd),
     Lint(LintCmd),
@@ -43,6 +44,13 @@ pub struct GenerateSingleFileManifestCmd {
     pub manifest: String,
     pub output: PathBuf,
     pub channel: String,
+    pub loader: LoaderConfig,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct GenerateTargetingContextCmd {
+    pub manifest: String,
+    pub check: bool,
     pub loader: LoaderConfig,
 }
 

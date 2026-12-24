@@ -1,0 +1,66 @@
+about:
+  description: An app that declares its recorded targeting context.
+  kotlin:
+    package: org.example.app
+    class: .nimbus.AppNimbus
+channels:
+  - release
+features:
+  homescreen:
+    description: The homescreen.
+    variables:
+      title:
+        description: The title.
+        type: String
+        default: Hello
+
+enums:
+  Appearance:
+    description: How the app looks.
+    variants:
+      light:
+        description: Light.
+      dark:
+        description: Dark.
+
+targeting:
+  metric:
+    path: metrics/recorded_nimbus_context.yaml
+    category: nimbus_system
+    name: recorded_nimbus_context
+    description: |
+      The Nimbus context object that is recorded to Glean
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1898552
+    data-reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1898552#c3
+    data-sensitivity:
+      - interaction
+    notification-emails:
+      - project-nimbus@mozilla.com
+    expires: never
+    send-in-pings:
+      - nimbus-targeting-context
+    lifetime: application
+  event-queries:
+    days_opened_in_last_28: "'app_opened'|eventCountNonZero('Days', 28, 0)"
+  attributes:
+    is_first_run:
+      type: Boolean
+      description: True on the first launch after install.
+    days_since_install:
+      type: Option<Int>
+      description: Whole days since the app was installed.
+    locale:
+      type: String
+      description: The device locale.
+    addon_ids:
+      type: List<String>
+      description: IDs of installed add-ons.
+    appearance:
+      type: Appearance
+      description: The chosen appearance.
+    isFirstRun:
+      type: String
+      description: Legacy string form of is_first_run.
+      deprecated: true
