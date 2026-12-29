@@ -10,6 +10,7 @@ pub use tracing_support::{init_for_tests, init_for_tests_with_level};
 
 mod failures;
 mod macros;
+mod test_counters;
 
 pub use failures::ExpectedFailure;
 
