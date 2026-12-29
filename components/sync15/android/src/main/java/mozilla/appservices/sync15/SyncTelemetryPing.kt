@@ -36,6 +36,7 @@ data class SyncTelemetryPing(
     val uid: String,
     val events: List<EventInfo>,
     val syncs: List<SyncInfo>,
+    val deviceId: String? = null,
 ) {
     companion object {
         @JvmField val EMPTY_UID = "0".repeat(32)
@@ -65,6 +66,7 @@ data class SyncTelemetryPing(
                 uid = stringOrNull(jsonObject, "uid") ?: EMPTY_UID,
                 events = events,
                 syncs = syncs,
+                deviceId = stringOrNull(jsonObject, "deviceID"),
             )
         }
 
@@ -77,6 +79,7 @@ data class SyncTelemetryPing(
         val result = JSONObject()
         result.put("version", version)
         result.put("uid", uid)
+        deviceId?.let { result.put("deviceID", it) }
         if (!events.isEmpty()) {
             result.put(
                 "events",

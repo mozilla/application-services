@@ -32,11 +32,14 @@ import org.mozilla.appservices.syncmanager.GleanMetrics.Pings
 import org.mozilla.appservices.syncmanager.GleanMetrics.SyncSettings
 import java.util.Date
 import java.util.UUID
+import org.mozilla.appservices.syncmanager.GleanMetrics.AddressesSyncV2 as AddressesSync
 import org.mozilla.appservices.syncmanager.GleanMetrics.BookmarksSyncV2 as BookmarksSync
+import org.mozilla.appservices.syncmanager.GleanMetrics.CreditcardsSyncV2 as CreditcardsSync
 import org.mozilla.appservices.syncmanager.GleanMetrics.FxaTabV2 as FxaTab
 import org.mozilla.appservices.syncmanager.GleanMetrics.HistorySyncV2 as HistorySync
 import org.mozilla.appservices.syncmanager.GleanMetrics.LoginsSyncV2 as LoginsSync
 import org.mozilla.appservices.syncmanager.GleanMetrics.SyncV2 as Sync
+import org.mozilla.appservices.syncmanager.GleanMetrics.TabsSyncV2 as TabsSync
 
 private fun Date.asSeconds() = time / BaseGleanSyncPing.MILLIS_PER_SEC
 
@@ -1169,6 +1172,76 @@ class SyncTelemetryTest {
             ),
             pings,
         )
+    }
+
+    @Test
+    fun `sends the hashed device id with the uid in each engine ping`() {
+        val ping = SyncTelemetryPing.fromJSONString(
+            """{"version": 1, "uid": "abc123", "deviceID": "hashed-device", "syncs": [{
+                "when": $now, "took": 1000, "engines": [
+                    {"name": "history", "when": $now, "took": 100},
+                    {"name": "bookmarks", "when": $now, "took": 100},
+                    {"name": "passwords", "when": $now, "took": 100},
+                    {"name": "creditcards", "when": $now, "took": 100},
+                    {"name": "addresses", "when": $now, "took": 100},
+                    {"name": "tabs", "when": $now, "took": 100}
+                ]
+            }]}""",
+        )
+
+        fun checkIds(uid: String?, deviceId: String?) {
+            assertEquals("abc123", uid)
+            assertEquals("hashed-device", deviceId)
+            pingCount++
+        }
+
+        SyncTelemetry.processSyncTelemetry(
+            ping,
+            submitHistoryPing = {
+                checkIds(HistorySync.uid.testGetValue(), HistorySync.hashedDeviceId.testGetValue())
+            },
+            submitBookmarksPing = {
+                checkIds(BookmarksSync.uid.testGetValue(), BookmarksSync.hashedDeviceId.testGetValue())
+            },
+            submitLoginsPing = {
+                checkIds(LoginsSync.uid.testGetValue(), LoginsSync.hashedDeviceId.testGetValue())
+            },
+            submitCreditCardsPing = {
+                checkIds(CreditcardsSync.uid.testGetValue(), CreditcardsSync.hashedDeviceId.testGetValue())
+            },
+            submitAddressesPing = {
+                checkIds(AddressesSync.uid.testGetValue(), AddressesSync.hashedDeviceId.testGetValue())
+            },
+            submitTabsPing = {
+                checkIds(TabsSync.uid.testGetValue(), TabsSync.hashedDeviceId.testGetValue())
+            },
+        )
+        assertEquals(6, pingCount)
+    }
+
+    @Test
+    fun `a partial sync does not leave a device id for another account`() {
+        val history = SyncTelemetryPing.fromJSONString(
+            """{"version": 1, "uid": "userA", "deviceID": "deviceA", "syncs": [{
+                "when": $now, "took": 100, "engines": [{"name": "history", "when": $now, "took": 100}]
+            }]}""",
+        )
+        val logins = SyncTelemetryPing.fromJSONString(
+            """{"version": 1, "uid": "userB", "syncs": [{
+                "when": $now, "took": 100, "engines": [{"name": "passwords", "when": $now, "took": 100}]
+            }]}""",
+        )
+
+        SyncTelemetry.processSyncTelemetry(history)
+        SyncTelemetry.processSyncTelemetry(
+            logins,
+            submitLoginsPing = {
+                assertEquals("userB", LoginsSync.uid.testGetValue())
+                assertNull(LoginsSync.hashedDeviceId.testGetValue())
+                pingCount++
+            },
+        )
+        assertEquals(1, pingCount)
     }
 
     @Test

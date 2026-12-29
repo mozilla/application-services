@@ -2,7 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 ---
-
 $schema: moz://mozilla.org/schemas/glean/metrics/2-0-0
 
 sync_v2:
@@ -75,6 +74,26 @@ history_sync_v2:
       - https://github.com/mozilla-mobile/android-components/pull/3092
     data_sensitivity:
       - interaction
+    notification_emails:
+      - sync-team@mozilla.com
+      - skhamis@mozilla.com
+    expires: never
+    lifetime: ping
+  hashed_device_id:
+    type: string
+    description: >
+      ID for this account's FxA device registration. As on Desktop,
+      this is the lowercase SHA-256 hex digest of the FxA device ID followed
+      by the hashed account ID. It changes with a new registration and is
+      omitted if either ID is unavailable.
+    send_in_pings:
+      - history-sync
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_sensitivity:
+      - technical
     notification_emails:
       - sync-team@mozilla.com
       - skhamis@mozilla.com
@@ -227,6 +246,26 @@ logins_sync_v2:
       - skhamis@mozilla.com
     expires: never
     lifetime: ping
+  hashed_device_id:
+    type: string
+    description: >
+      ID for this account's FxA device registration. As on Desktop,
+      this is the lowercase SHA-256 hex digest of the FxA device ID followed
+      by the hashed account ID. It changes with a new registration and is
+      omitted if either ID is unavailable.
+    send_in_pings:
+      - logins-sync
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - sync-team@mozilla.com
+      - skhamis@mozilla.com
+    expires: never
+    lifetime: ping
   started_at:
     type: datetime
     time_unit: millisecond
@@ -369,6 +408,26 @@ bookmarks_sync_v2:
       - https://github.com/mozilla-mobile/android-components/pull/3092
     data_sensitivity:
       - interaction
+    notification_emails:
+      - sync-team@mozilla.com
+      - skhamis@mozilla.com
+    expires: never
+    lifetime: ping
+  hashed_device_id:
+    type: string
+    description: >
+      ID for this account's FxA device registration. As on Desktop,
+      this is the lowercase SHA-256 hex digest of the FxA device ID followed
+      by the hashed account ID. It changes with a new registration and is
+      omitted if either ID is unavailable.
+    send_in_pings:
+      - bookmarks-sync
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_sensitivity:
+      - technical
     notification_emails:
       - sync-team@mozilla.com
       - skhamis@mozilla.com
@@ -535,6 +594,26 @@ creditcards_sync_v2:
       - skhamis@mozilla.com
     expires: never
     lifetime: ping
+  hashed_device_id:
+    type: string
+    description: >
+      ID for this account's FxA device registration. As on Desktop,
+      this is the lowercase SHA-256 hex digest of the FxA device ID followed
+      by the hashed account ID. It changes with a new registration and is
+      omitted if either ID is unavailable.
+    send_in_pings:
+      - creditcards-sync
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - sync-team@mozilla.com
+      - skhamis@mozilla.com
+    expires: never
+    lifetime: ping
   started_at:
     type: datetime
     time_unit: millisecond
@@ -681,6 +760,26 @@ addresses_sync_v2:
       - skhamis@mozilla.com
     expires: never
     lifetime: ping
+  hashed_device_id:
+    type: string
+    description: >
+      ID for this account's FxA device registration. As on Desktop,
+      this is the lowercase SHA-256 hex digest of the FxA device ID followed
+      by the hashed account ID. It changes with a new registration and is
+      omitted if either ID is unavailable.
+    send_in_pings:
+      - addresses-sync
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - sync-team@mozilla.com
+      - skhamis@mozilla.com
+    expires: never
+    lifetime: ping
   started_at:
     type: datetime
     time_unit: millisecond
@@ -822,6 +921,26 @@ tabs_sync_v2:
       - https://github.com/mozilla-mobile/android-components/pull/10372#issuecomment-850378481
     data_sensitivity:
       - interaction
+    notification_emails:
+      - sync-team@mozilla.com
+      - skhamis@mozilla.com
+    expires: never
+    lifetime: ping
+  hashed_device_id:
+    type: string
+    description: >
+      ID for this account's FxA device registration. As on Desktop,
+      this is the lowercase SHA-256 hex digest of the FxA device ID followed
+      by the hashed account ID. It changes with a new registration and is
+      omitted if either ID is unavailable.
+    send_in_pings:
+      - tabs-sync
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=2107139
+    data_sensitivity:
+      - technical
     notification_emails:
       - sync-team@mozilla.com
       - skhamis@mozilla.com
