@@ -22,7 +22,7 @@ use crate::telemetry::{self, ClientOperation};
 use crate::worker::DispatchRequestType;
 #[cfg(feature = "stateful")]
 use crate::worker::{self, BackgroundWorker, DispatchRequest};
-use context_id::{ContextIDComponent, DefaultContextIdCallback};
+use context_id::ContextIDComponent;
 use error::RequestAdsError;
 use sql_support::open_database;
 use std::collections::HashMap;
@@ -221,7 +221,7 @@ impl AdsClientInner {
         let context_id_component = ContextIDComponent::new(
             &Uuid::new_v4().to_string(),
             0,
-            Box::new(DefaultContextIdCallback),
+            Box::new(telemetry::ContextIdLifetime::default()),
         );
 
         telemetry::record_client_operation(ClientOperation::New);
@@ -573,7 +573,7 @@ mod tests {
             context_id_component: ContextIDComponent::new(
                 &Uuid::new_v4().to_string(),
                 0,
-                Box::new(DefaultContextIdCallback),
+                Box::new(context_id::DefaultContextIdCallback),
             ),
         });
         AdsClient {

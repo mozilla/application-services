@@ -5,6 +5,7 @@
 
 /// Metrics files to process
 const METRICS_FILES: &[&str] = &[
+    "components/ads-client/rust_metrics.yaml",
     "components/logins/metrics.yaml",
     "components/places/metrics.yaml",
     "components/remote_settings/metrics.yaml",
