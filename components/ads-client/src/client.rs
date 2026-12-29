@@ -47,7 +47,7 @@ pub(crate) struct AdsClient {
 }
 
 /// Handles requests for the ads client.
-/// An `Arc<AdsClientInner>` is held by both `AdsClient` and the `BackgroundWorker` (meaning functions here are called immediately  or from the background queue). 
+/// An `Arc<AdsClientInner>` is held by both `AdsClient` and the `BackgroundWorker` (meaning functions here are called immediately  or from the background queue).
 /// Logic for parsing and handling the requests should be handled here (except where it can be passed to MARSClient).
 pub struct AdsClientInner {
     #[cfg(feature = "stateful")]
