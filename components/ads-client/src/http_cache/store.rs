@@ -23,6 +23,8 @@ pub enum FaultKind {
     Trim,
 }
 
+/// LazyDb wrapper that maintains logic for the database operations on the HttpCache.
+/// No initialization/retry required: if the connection is dropped under the hood, LazyDb will reconnect on next command.
 pub(super) struct HttpCacheStore {
     db: LazyDb<HttpCacheConnectionInitializer>,
     #[cfg(test)]

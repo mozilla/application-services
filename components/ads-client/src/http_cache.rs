@@ -88,6 +88,8 @@ pub enum HttpCacheError {
     },
 }
 
+/// Caching layer for HTTP requests: hashes are stored up to a TTL so that repeated query results can be reused.
+/// Database interface logic should contained in `HttpCacheStore`, which holds the database connection.
 pub struct HttpCache {
     clock: Clock,
     default_ttl: Duration,

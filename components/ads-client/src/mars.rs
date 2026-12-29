@@ -35,6 +35,8 @@ use crate::{
 use url::Url;
 use viaduct::{Headers, Request};
 
+/// Sends and waits (blocking) for requests to the MARS server.
+/// Also maintains current state of `AdsRequestOptions` (if none/one field is not provided during a request, it falls back to the `AdsRequestOptions` field(s)).
 pub(crate) struct MARSClient {
     environment: Environment,
     transport: MARSTransport,

@@ -27,6 +27,8 @@ pub enum AdsStoreError {
     EmptyDbPath,
 }
 
+/// Store for fetched ads (such as by background requests).
+/// Ads are keyed by `placement_id`, and can be fetched or stored by said key.
 pub struct AdsStore {
     holder: AdsStoreHolder,
     #[expect(dead_code, reason = "nothing trims the store to it yet")]
