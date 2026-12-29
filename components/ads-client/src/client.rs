@@ -37,12 +37,18 @@ pub(crate) mod error;
 
 const DEFAULT_ROTATION_DAYS: u8 = 3;
 
+/// Primary structure for the ads client.
+/// Holds the inner AdsClientInner (for handling requests), as well as the background worker for handling request queueing.
+/// This is intentionally kept low-complexity. It should either shunt a request to the background worker or pass it to `AdsClientInner` for any logic.
 pub(crate) struct AdsClient {
     inner: Arc<AdsClientInner>,
     #[cfg(feature = "stateful")]
     worker: BackgroundWorker,
 }
 
+/// Handles requests for the ads client.
+/// An `Arc<AdsClientInner>` is held by both `AdsClient` and the `BackgroundWorker` (meaning functions here are called immediately  or from the background queue).
+/// Logic for parsing and handling the requests should be handled here (except where it can be passed to MARSClient).
 pub struct AdsClientInner {
     #[cfg(feature = "stateful")]
     ads_store: Arc<Option<AdsStore>>,
