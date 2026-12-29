@@ -10,14 +10,14 @@ use anyhow::{Result, anyhow};
 use clap::Parser;
 
 use crate::command_line::cli::{
-    App, ChannelsArgs, GenerateArgs, GenerateExperimenterArgs, InfoArgs, LintArgs, SingleFileArgs,
-    ValidateArgs,
+    App, ChannelsArgs, GenerateArgs, GenerateExperimenterArgs, GenerateTargetingContextArgs,
+    InfoArgs, LintArgs, SingleFileArgs, ValidateArgs,
 };
 pub use crate::command_line::cli::{Command, LoaderArgs};
 pub use crate::command_line::commands::CliCmd;
 use crate::command_line::commands::{
-    GenerateExperimenterManifestCmd, GenerateSingleFileManifestCmd, GenerateStructCmd, LintCmd,
-    PrintChannelsCmd, PrintInfoCmd, ValidateCmd,
+    GenerateExperimenterManifestCmd, GenerateSingleFileManifestCmd, GenerateStructCmd,
+    GenerateTargetingContextCmd, LintCmd, PrintChannelsCmd, PrintInfoCmd, ValidateCmd,
 };
 use crate::intermediate_representation::TargetLanguage;
 use crate::util::loaders::LoaderConfig;
@@ -49,6 +49,9 @@ impl CliCmd {
             cli::Command::SingleFile(args) => {
                 CliCmd::GenerateSingleFileManifest(create_single_file_from_cli(args)?)
             }
+            cli::Command::GenerateTargetingContext(args) => {
+                CliCmd::GenerateTargetingContext(create_targeting_context_from_cli(args)?)
+            }
             cli::Command::Validate(args) => {
                 CliCmd::Validate(create_validate_command_from_cli(args)?)
             }
@@ -67,6 +70,7 @@ impl CliCmd {
             Self::GenerateSingleFileManifest(params) => {
                 workflows::generate_single_file_manifest(params)
             }
+            Self::GenerateTargetingContext(params) => workflows::generate_targeting_context(params),
             Self::FetchFile(files, nm) => workflows::fetch_file(files, nm),
             Self::Validate(params) => workflows::validate(params),
             Self::Lint(params) => workflows::lint(params),
@@ -76,6 +80,17 @@ impl CliCmd {
         }
         .map_err(Into::into)
     }
+}
+
+fn create_targeting_context_from_cli(
+    args: GenerateTargetingContextArgs,
+) -> Result<GenerateTargetingContextCmd> {
+    let loader = LoaderConfig::from_args(args.loader_args, &args.manifest)?;
+    Ok(GenerateTargetingContextCmd {
+        manifest: args.manifest,
+        check: args.check,
+        loader,
+    })
 }
 
 fn create_single_file_from_cli(args: SingleFileArgs) -> Result<GenerateSingleFileManifestCmd> {

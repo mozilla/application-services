@@ -16,6 +16,7 @@ use crate::frontend::{
     AboutBlock, ExampleBlock, FeatureExampleMetadata, FeatureMetadata, InlineExampleBlock,
 };
 use crate::schema::{SchemaHasher, SchemaValidator, TypeQuery};
+use crate::targeting::TargetingDef;
 use crate::util::loaders::FilePath;
 
 #[derive(Eq, PartialEq, Hash, Debug, Clone)]
@@ -222,6 +223,10 @@ pub struct FeatureManifest {
     pub(crate) about: AboutBlock,
 
     #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) targeting: Option<TargetingDef>,
+
+    #[serde(default)]
     pub(crate) imported_features: BTreeMap<ModuleId, BTreeSet<String>>,
 
     #[serde(default)]
@@ -298,6 +303,9 @@ impl FeatureManifest {
         // We then validate that each type_ref is valid
         self.validate_schema_with(lax_gecko_pref_validation)?;
         self.validate_defaults_with(lax_gecko_pref_validation)?;
+        if let Some(targeting) = &self.targeting {
+            targeting.validate(&self.enum_defs)?;
+        }
 
         // Validating the imported manifests.
         // This is not only validating the well formed-ness of the imported manifests

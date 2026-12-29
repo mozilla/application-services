@@ -420,6 +420,14 @@ def run_python_tests():
             target,
         ]
     )
+    run_command(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            PROJECT_ROOT / "components/support/nimbus-fml/tests/glean_parser",
+        ]
+    )
 
 
 def cargo_fmt(package=None, fix_issues=False):

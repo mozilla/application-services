@@ -15,6 +15,7 @@ use crate::intermediate_representation::{
     TargetLanguage, TypeRef, VariantDef,
 };
 use crate::parser::get_typeref_from_string;
+use crate::targeting::TargetingBlock;
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -302,6 +303,10 @@ pub struct ManifestFrontEnd {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) features: BTreeMap<String, FeatureBody>,
 
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) targeting: Option<TargetingBlock>,
+
     // We'd like to get rid of the `types` property,
     // but we need to keep supporting it.
     #[serde(default)]
@@ -489,14 +494,14 @@ impl ManifestFrontEnd {
             None => Default::default(),
         };
 
-        Ok(FeatureManifest::new(
-            id.clone(),
-            channel,
-            features,
-            enums,
-            objects,
-            about,
-        ))
+        let mut manifest =
+            FeatureManifest::new(id.clone(), channel, features, enums, objects, about);
+        manifest.targeting = self
+            .targeting
+            .clone()
+            .map(|block| block.into_def(&self.get_types()))
+            .transpose()?;
+        Ok(manifest)
     }
 }
 

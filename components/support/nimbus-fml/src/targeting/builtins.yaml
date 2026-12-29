@@ -1,0 +1,60 @@
+app_name:
+  type: String
+  description: The app's name, as passed to the SDK.
+app_id:
+  type: String
+  description: The app's identifier, as passed to the SDK.
+channel:
+  type: String
+  description: The release channel.
+app_version:
+  type: Option<String>
+  description: The app's version.
+app_build:
+  type: Option<String>
+  description: The app's build identifier.
+architecture:
+  type: Option<String>
+  description: The device's CPU architecture.
+device_manufacturer:
+  type: Option<String>
+  description: The device manufacturer.
+device_model:
+  type: Option<String>
+  description: The device model.
+locale:
+  type: Option<String>
+  description: The device locale, as a language tag.
+os:
+  type: Option<String>
+  description: The operating system name.
+os_version:
+  type: Option<String>
+  description: The operating system version.
+android_sdk_version:
+  type: Option<String>
+  description: The Android SDK version, on Android.
+debug_tag:
+  type: Option<String>
+  description: The tag set by the debugging tools, if any.
+installation_date:
+  type: Option<Int>
+  description: When the app was installed, in milliseconds since the epoch.
+language:
+  type: Option<String>
+  description: The language part of the locale.
+region:
+  type: Option<String>
+  description: The region part of the locale.
+days_since_install:
+  type: Option<Int>
+  description: Whole days since the app was installed.
+days_since_update:
+  type: Option<Int>
+  description: Whole days since the app was last updated.
+current_date:
+  type: Int
+  description: The current time, in seconds since the epoch.
+nimbus_id:
+  type: Option<String>
+  description: The client's Nimbus identifier.

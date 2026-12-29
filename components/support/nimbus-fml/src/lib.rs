@@ -12,6 +12,7 @@ pub mod intermediate_representation;
 pub mod lints;
 pub mod parser;
 pub(crate) mod schema;
+pub(crate) mod targeting;
 pub mod util;
 
 cfg_if::cfg_if! {

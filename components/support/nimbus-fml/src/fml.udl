@@ -54,6 +54,9 @@ interface FmlClient {
     [Throws=FMLError]
     sequence<string> get_coenrolling_feature_ids();
 
+    /// Returns the attributes declared in the `targeting` section, or None if the manifest has no such section.
+    sequence<FmlTargetingAttribute>? get_targeting_attributes();
+
     /// Returns a list of feature ids.
     sequence<string> get_feature_ids();
 
@@ -66,6 +69,20 @@ interface FmlClient {
     sequence<FmlFeatureDescriptor> get_feature_descriptors();
 
     FmlFeatureInspector? get_feature_inspector(string id);
+};
+
+/// An attribute that can be used in a targeting expression.
+dictionary FmlTargetingAttribute {
+    /// The key, as it appears in the JEXL targeting context.
+    string key;
+    /// The FML type of the value, e.g. `Boolean` or `Option<Int>`.
+    string type_label;
+    string description;
+    /// True for attributes provided by the Nimbus SDK itself.
+    boolean is_sdk_provided;
+    /// True for attributes that are recorded to Glean, and so can be used to size an audience.
+    boolean is_recorded;
+    boolean is_deprecated;
 };
 
 dictionary FmlFeatureDescriptor {

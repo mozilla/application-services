@@ -32,6 +32,9 @@ pub enum Command {
     /// only one file is allowed, and only one channel is needed.
     SingleFile(SingleFileArgs),
 
+    /// Generate the Glean metric definition for the manifest's `targeting` section.
+    GenerateTargetingContext(GenerateTargetingContextArgs),
+
     /// Validate an FML configuration and all of its channels.
     Validate(ValidateArgs),
 
@@ -117,6 +120,20 @@ pub struct SingleFileArgs {
     /// The channel to generate the defaults for
     #[arg(long)]
     pub channel: Option<String>,
+
+    #[command(flatten)]
+    pub loader_args: LoaderArgs,
+}
+
+#[derive(Args, Clone)]
+pub struct GenerateTargetingContextArgs {
+    /// The root manifest of the app.
+    #[arg(value_name = "MANIFEST")]
+    pub manifest: String,
+
+    /// Don't write the file: fail if the committed metric definition differs from the generated one.
+    #[arg(long)]
+    pub check: bool,
 
     #[command(flatten)]
     pub loader_args: LoaderArgs,

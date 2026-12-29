@@ -133,7 +133,7 @@ commands:
           echo 'export NSS_STATIC=1' >> $BASH_ENV
           echo 'export NSS_DIR=$(pwd)/libs/desktop/linux-x86-64/nss' >> $BASH_ENV
           echo 'export RUST_LOG=trace' >> $BASH_ENV
-      - run: pip install pytest
+      - run: pip install pytest glean_parser
       - run:
           name: Verify the build environment
           command: ./libs/verify-desktop-environment.sh
