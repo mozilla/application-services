@@ -110,6 +110,15 @@ impl<'a> From<&'a GeckoPrefState> for OriginalGeckoPref {
 pub type MapOfFeatureIdToPropertyNameToGeckoPrefState =
     HashMap<String, HashMap<String, GeckoPrefState>>;
 
+fn iter_gecko_prefs(
+    pref_map: &MapOfFeatureIdToPropertyNameToGeckoPrefState,
+) -> impl Iterator<Item = &GeckoPrefState> {
+    pref_map
+        .iter()
+        .flat_map(|(_, props)| props.iter())
+        .map(|(_, pref_state)| pref_state)
+}
+
 pub fn create_feature_prop_pref_map(
     list: Vec<(&str, &str, GeckoPrefState)>,
 ) -> MapOfFeatureIdToPropertyNameToGeckoPrefState {
@@ -193,19 +202,28 @@ impl GeckoPrefStore {
 
     pub fn pref_is_user_set(&self, pref: &str) -> bool {
         let state = self.get_mutable_pref_state();
-        state
-            .gecko_prefs_with_state
-            .iter()
-            .find_map(|(_, props)| {
-                props.iter().find_map(|(_, gecko_pref_state)| {
-                    if gecko_pref_state.gecko_pref.pref == pref {
-                        Some(gecko_pref_state.is_user_set)
-                    } else {
-                        None
-                    }
-                })
+        iter_gecko_prefs(&state.gecko_prefs_with_state)
+            .find_map(|pref_state| {
+                if pref_state.gecko_pref.pref == pref {
+                    Some(pref_state.is_user_set)
+                } else {
+                    None
+                }
             })
             .unwrap_or(false)
+    }
+
+    pub fn get_user_set_prefs(&self) -> Vec<String> {
+        let state = self.get_mutable_pref_state();
+        iter_gecko_prefs(&state.gecko_prefs_with_state)
+            .filter_map(|pref_state| {
+                if pref_state.is_user_set {
+                    Some(pref_state.gecko_pref.pref.clone())
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     /// This method accomplishes a number of tasks important to the Gecko pref enrollment workflow.

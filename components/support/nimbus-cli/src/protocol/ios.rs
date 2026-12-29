@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use termcolor::{ColorChoice, StandardStream};
 
 use crate::cmd::{write_err, write_info, write_prompt};
@@ -79,6 +79,10 @@ impl IosApp {
                 Some(LaunchAction::SetExperiments(experiments)) => {
                     args.push("--experiments".into());
                     args.push(experiments.to_string().replace('\'', "&apos;").into());
+                }
+
+                Some(LaunchAction::DumpClient { .. }) => {
+                    bail!("dump-client: unsupported on iOS");
                 }
 
                 Some(LaunchAction::EvalJexl(jexl_expression)) => {
@@ -188,7 +192,7 @@ impl IosApp {
         Ok(true)
     }
 
-    pub fn try_capture_jexl_result_logs(&self) -> Result<Vec<u8>> {
+    pub fn try_capture_output(&self) -> Result<Vec<u8>> {
         assert_eq!(self.get_device_kind()?, DeviceKind::Simulator);
 
         Ok(Self::xcrun()

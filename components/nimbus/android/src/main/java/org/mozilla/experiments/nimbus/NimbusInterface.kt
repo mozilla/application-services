@@ -21,6 +21,7 @@ import org.mozilla.experiments.nimbus.internal.FirefoxLabsEnrollStatus
 import org.mozilla.experiments.nimbus.internal.FirefoxLabsMetadata
 import org.mozilla.experiments.nimbus.internal.FirefoxLabsUnenrollStatus
 import org.mozilla.experiments.nimbus.internal.GeckoPrefState
+import org.mozilla.experiments.nimbus.internal.NimbusClientDump
 import org.mozilla.experiments.nimbus.internal.NimbusException
 import org.mozilla.experiments.nimbus.internal.PrefUnenrollReason
 import org.mozilla.experiments.nimbus.internal.PreviousGeckoPrefState
@@ -407,6 +408,12 @@ interface NimbusEventStore {
             NimbusEvents.isReady.record()
         }
     }
+
+    /**
+     * Dump information about the client, including its targeting context and
+     * the path to its database.
+     */
+    fun dumpClient(): NimbusClientDump? = null
 }
 
 class NullNimbus(override val context: Context) : NimbusInterface

@@ -130,6 +130,13 @@ enum AppCommand {
         output: Option<PathBuf>,
     },
 
+    DumpClient {
+        app: LaunchableApp,
+        output_directory: Option<PathBuf>,
+        include_database: bool,
+        quiet: bool,
+    },
+
     Enroll {
         app: LaunchableApp,
         params: NimbusApp,
@@ -274,6 +281,19 @@ impl TryFrom<&Cli> for AppCommand {
             CliCommand::CaptureLogs { file } => {
                 let app = LaunchableApp::try_from(cli)?;
                 AppCommand::CaptureLogs { app, file }
+            }
+            CliCommand::DumpClient {
+                output_directory,
+                quiet,
+                include_database,
+            } => {
+                let app = LaunchableApp::try_from(cli)?;
+                AppCommand::DumpClient {
+                    app,
+                    output_directory,
+                    quiet,
+                    include_database,
+                }
             }
             CliCommand::Defaults {
                 feature_id,

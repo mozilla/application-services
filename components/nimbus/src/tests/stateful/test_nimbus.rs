@@ -1800,6 +1800,11 @@ fn test_gecko_pref_enrollment() -> Result<()> {
     client.set_nimbus_id(&Uuid::from_str("00000000-0000-0000-0000-000000000004")?)?;
     client.initialize()?;
 
+    assert_eq!(
+        client.gecko_prefs.as_ref().unwrap().get_user_set_prefs(),
+        &["test.pref"]
+    );
+
     let slug_1 = "slug-1";
     let experiment = get_multi_feature_experiment(
         slug_1,
@@ -3237,6 +3242,159 @@ fn test_unenroll_from_all_firefox_labs() -> Result<()> {
     assert_disqualified_reason(&client, "lab-1", DisqualifiedReason::FirefoxLabsOptOut);
     assert_disqualified_reason(&client, "lab-2", DisqualifiedReason::FirefoxLabsOptOut);
     assert_disqualified_reason(&client, "lab-3", DisqualifiedReason::FirefoxLabsOptOut);
+
+    Ok(())
+}
+
+#[test]
+fn test_dump_client() -> Result<()> {
+    let temp_dir = tempfile::tempdir()?;
+
+    let app_context = AppContext {
+        app_name: "fenix".into(),
+        app_id: "org.mozilla.fenix".into(),
+        channel: "nightly".into(),
+        app_version: Some("164.0.0".into()),
+        ..Default::default()
+    };
+
+    let recorded_context = TestRecordedContext::new();
+    recorded_context.set_context(json!({ "foo": "bar" }));
+
+    let client = NimbusClient::new(
+        app_context.clone(),
+        Some(recorded_context.clone()),
+        Default::default(),
+        temp_dir.path(),
+        TestMetrics::new(),
+        None,
+        None,
+    )?;
+
+    client.set_nimbus_id(&Uuid::from_str("00000000-0000-0000-0000-000000000004")?)?;
+    client.initialize()?;
+
+    let dump = client.dump_client()?;
+    assert_eq!(
+        dump.db_path,
+        temp_dir.path().join("db").join("data.safe.bin")
+    );
+
+    assert!(!dump.targeting_context.contains_key("user_set_prefs"));
+    let ctx = serde_json::Value::Object(dump.targeting_context);
+
+    assert_eq!(ctx.pointer("/attributes/app_name").unwrap(), "fenix",);
+    assert_eq!(
+        ctx.pointer("/attributes/app_id").unwrap(),
+        "org.mozilla.fenix"
+    );
+    assert_eq!(ctx.pointer("/attributes/channel").unwrap(), "nightly");
+    assert_eq!(ctx.pointer("/attributes/app_version").unwrap(), "164.0.0");
+    assert_eq!(
+        ctx.pointer("/attributes/nimbus_id").unwrap(),
+        "00000000-0000-0000-0000-000000000004",
+    );
+    assert_eq!(ctx.pointer("/attributes/foo").unwrap(), "bar");
+
+    assert_eq!(
+        ctx.pointer("/attributes/active_experiments").unwrap(),
+        &json!([]),
+    );
+
+    assert_eq!(ctx.pointer("/attributes/enrollments").unwrap(), &json!([]),);
+
+    assert_eq!(
+        ctx.pointer("/attributes/enrollments_map").unwrap(),
+        &json!({}),
+    );
+
+    let experiment = get_targeted_experiment("slug", "true");
+    client.set_experiments_locally(to_local_experiments_string(&[experiment])?)?;
+    client.apply_pending_experiments()?;
+
+    let dump = client.dump_client()?;
+    let ctx = serde_json::Value::Object(dump.targeting_context);
+
+    assert_eq!(
+        ctx.pointer("/attributes/active_experiments").unwrap(),
+        &json!(["slug"]),
+    );
+
+    assert_eq!(
+        ctx.pointer("/attributes/enrollments").unwrap(),
+        &json!(["slug"]),
+    );
+    assert_eq!(
+        ctx.pointer("/attributes/enrollments_map").unwrap(),
+        &json!({
+            "slug": "control",
+        }),
+    );
+
+    let experiment2 = get_targeted_experiment("slug", "false");
+    client.set_experiments_locally(to_local_experiments_string(&[experiment2])?)?;
+    client.apply_pending_experiments()?;
+
+    let dump = client.dump_client()?;
+    let ctx = serde_json::Value::Object(dump.targeting_context);
+
+    assert_eq!(
+        ctx.pointer("/attributes/active_experiments").unwrap(),
+        &json!([]),
+    );
+
+    assert_eq!(
+        ctx.pointer("/attributes/enrollments").unwrap(),
+        &json!(["slug"]),
+    );
+    assert_eq!(
+        ctx.pointer("/attributes/enrollments_map").unwrap(),
+        &json!({
+            "slug": "control",
+        }),
+    );
+
+    Ok(())
+}
+
+#[test]
+fn test_dump_client_with_gecko_prefs() -> Result<()> {
+    let temp_dir = tempfile::tempdir()?;
+
+    let app_context = AppContext {
+        app_name: "fenix".into(),
+        app_id: "org.mozilla.fenix".into(),
+        channel: "nightly".into(),
+        app_version: Some("1.64.0.0".into()),
+        ..Default::default()
+    };
+
+    let pref_handler = TestGeckoPrefHandler::new(create_feature_prop_pref_map(vec![(
+        "test_feature",
+        "test_prop",
+        GeckoPrefState::new("test.pref", None)
+            .with_gecko_value(PrefValue::Null)
+            .set_by_user(),
+    )]));
+
+    let client = NimbusClient::new(
+        app_context.clone(),
+        None,
+        Default::default(),
+        temp_dir.path(),
+        TestMetrics::new(),
+        Some(pref_handler),
+        None,
+    )?;
+
+    client.initialize()?;
+
+    let dump = client.dump_client()?;
+
+    assert_eq!(
+        dump.targeting_context.get("user_set_prefs").unwrap(),
+        &json!(["test.pref"])
+    );
 
     Ok(())
 }

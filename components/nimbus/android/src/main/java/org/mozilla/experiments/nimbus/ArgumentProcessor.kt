@@ -7,17 +7,26 @@ package org.mozilla.experiments.nimbus
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.runBlocking
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 private const val NIMBUS_FLAG = "nimbus-cli"
+
+private const val DUMP_CLIENT_KEY = "dump-client"
+private const val DUMP_CLIENT_DB_KEY = "dump-client-db"
 private const val EXPERIMENTS_KEY = "experiments"
+private const val EVAL_JEXL_KEY = "eval-jexl"
 private const val LOG_STATE_KEY = "log-state"
 private const val RESET_DB_KEY = "reset-db"
-private const val EVAL_JEXL_KEY = "eval-jexl"
 private const val VERSION_KEY = "version"
+
 private const val DATA_KEY = "data"
 
 /**
@@ -49,16 +58,57 @@ fun NimbusInterface.initializeTooling(context: Context, intent: Intent) {
     args.evalJexl?.let { expression ->
         // Evaluate JEXL and log the result
         @Suppress("TooGenericExceptionCaught")
-        try {
+        val resultJson = try {
             val messagingHelper = createMessageHelper()
-            val resultJson = messagingHelper.evalJexlDebug(expression)
-
-            android.util.Log.i("NimbusTooling", "JEXL_RESULT: $resultJson")
+            messagingHelper.evalJexlDebug(expression)
         } catch (e: Exception) {
-            val errorJson = """{ "success": false, "error": "${e.message}" }"""
-            android.util.Log.e("NimbusTooling", "JEXL_RESULT: $errorJson")
+            reportJsonError("JEXL_RESULT", e)
+            return
         }
+
+        reportResult("JEXL_RESULT", resultJson)
     }
+
+    if (args.dumpClientMode != DumpClientMode.NONE) {
+        @Suppress("TooGenericExceptionCaught")
+        val clientDump = try {
+            dumpClient()
+        } catch (e: Exception) {
+            reportJsonError("CLIENT_DUMP", e)
+            return
+        }
+
+        if (clientDump == null) {
+            reportJsonError("CLIENT_DUMP", "Empty client dump")
+            return
+        }
+
+        val jsonClientDump = JSONObject()
+        jsonClientDump.put("targeting_context", clientDump.targetingContext)
+
+        if (args.dumpClientMode == DumpClientMode.WITH_DATABASE) {
+            @Suppress("TooGenericExceptionCaught")
+            val externalDbPath = try {
+                copyToExternalStorage(clientDump.dbPath)
+            } catch (e: Exception) {
+                reportJsonError("CLIENT_DUMP", "Could not copy database to external storage: ${e}")
+            }
+
+            jsonClientDump.put("db_path", externalDbPath)
+        }
+
+        reportJsonResult("CLIENT_DUMP", jsonClientDump)
+    }
+}
+
+private fun copyToExternalStorage(srcPath: String): String {
+    val srcPath = Path.of(srcPath)
+    val destPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsoluteFile().toPath()
+        .resolve("data.safe.bin")
+
+    Files.copy(srcPath, destPath, StandardCopyOption.REPLACE_EXISTING)
+
+    return destPath.toString()
 }
 
 @Suppress("ReturnCount")
@@ -83,11 +133,21 @@ internal fun createCommandLineArgs(intent: Intent): CliArgs? {
     val resetDatabase = intent.getBooleanExtra(RESET_DB_KEY, false)
     val logState = intent.getBooleanExtra(LOG_STATE_KEY, false)
 
+    val dumpClient = intent.getBooleanExtra(DUMP_CLIENT_KEY, false)
+    val dumpClientWithDatabase = dumpClient && intent.getBooleanExtra(DUMP_CLIENT_DB_KEY, false)
+
+    val dumpClientMode = when {
+        dumpClientWithDatabase -> DumpClientMode.WITH_DATABASE
+        dumpClient -> DumpClientMode.WITHOUT_DATABASE
+        else -> DumpClientMode.NONE
+    }
+
     return CliArgs(
         resetDatabase = resetDatabase,
         experiments = experiments,
         logState = logState,
         evalJexl = evalJexl,
+        dumpClientMode = dumpClientMode,
     )
 }
 
@@ -109,6 +169,12 @@ private fun validateExperiments(experiments: String?): Boolean {
     return true
 }
 
+enum class DumpClientMode {
+    NONE,
+    WITH_DATABASE,
+    WITHOUT_DATABASE,
+}
+
 data class CliArgs(
     /** Whether to reset the enrollments database. */
     val resetDatabase: Boolean = false,
@@ -118,4 +184,31 @@ data class CliArgs(
     val logState: Boolean = false,
     /** A JEXL expression to evaluate. */
     val evalJexl: String? = null,
+    /** Dump the client targeting context and database. */
+    val dumpClientMode: DumpClientMode = DumpClientMode.NONE,
 )
+
+internal fun reportResult(prefix: String, value: String) {
+    android.util.Log.i("NimbusTooling", "$prefix: $value")
+}
+
+internal fun reportJsonResult(prefix: String, value: JSONObject) {
+    val outputJson = JSONObject()
+    outputJson.put("success", true)
+    outputJson.put("result", value)
+    android.util.Log.i("NimbusTooling", "$prefix: $outputJson")
+}
+
+internal fun reportJsonError(prefix: String, e: Exception) {
+    val errorJson = JSONObject()
+    errorJson.put("success", false)
+    errorJson.put("error", e.message)
+    android.util.Log.e("NimbusTooling", "$prefix: $errorJson")
+}
+
+internal fun reportJsonError(prefix: String, e: String) {
+    val errorJson = JSONObject()
+    errorJson.put("success", false)
+    errorJson.put("error", e)
+    android.util.Log.e("NimbusTooling", "$prefix: $errorJson")
+}

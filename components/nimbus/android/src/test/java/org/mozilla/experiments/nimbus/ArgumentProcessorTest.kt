@@ -63,6 +63,35 @@ class ArgumentProcessorTest {
             CliArgs(logState = true),
             createCommandLineArgs(createIntent().apply { putExtra("log-state", true) }),
         )
+
+        // dump-client and dump-client-db are boolean keys
+        assertEquals(
+            CliArgs(),
+            createCommandLineArgs(createIntent().apply { putExtra("dump-client", null as String?) }),
+        )
+        assertEquals(
+            CliArgs(),
+            createCommandLineArgs(createIntent().apply { putExtra("dump-client", 1) }),
+        )
+        assertEquals(
+            CliArgs(),
+            createCommandLineArgs(createIntent().apply { putExtra("dump-client-db", null as String?) }),
+        )
+        assertEquals(
+            CliArgs(),
+            createCommandLineArgs(createIntent().apply { putExtra("dump-client-db", 1) }),
+        )
+        assertEquals(
+            CliArgs(dumpClientMode = DumpClientMode.WITHOUT_DATABASE),
+            createCommandLineArgs(createIntent().apply { putExtra("dump-client", true) }),
+        )
+        assertEquals(
+            CliArgs(dumpClientMode = DumpClientMode.WITH_DATABASE),
+            createCommandLineArgs(createIntent().apply {
+                putExtra("dump-client", true)
+                putExtra("dump-client-db", true)
+            }),
+        )
     }
 
     @Test

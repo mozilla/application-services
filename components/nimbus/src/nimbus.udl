@@ -449,6 +449,9 @@ interface NimbusClient {
 
     [Throws=NimbusError]
     sequence<EnrollmentChangeEvent> unenroll_from_all_firefox_labs();
+
+    [Throws=NimbusError]
+    NimbusClientDump dump_client();
 };
 
 dictionary FirefoxLabsMetadata {
@@ -487,6 +490,10 @@ dictionary FirefoxLabsUnenrollResult {
     sequence<EnrollmentChangeEvent> enrollment_change_events;
 };
 
+dictionary NimbusClientDump {
+    JsonObject targeting_context;
+    string db_path;
+};
 
 interface NimbusTargetingHelper {
     /// Execute the given jexl expression and evaluate against the existing targeting parameters and context passed to
