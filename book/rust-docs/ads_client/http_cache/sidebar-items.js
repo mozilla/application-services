@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["CacheMode","CacheOutcome","CachePolicy","HttpCacheError"],"struct":["HttpCache","RequestHash"],"type":["HttpCacheSendResult"]};

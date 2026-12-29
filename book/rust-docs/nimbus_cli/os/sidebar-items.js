@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["is_macos","is_macos_aarch64"]};
