@@ -37,7 +37,7 @@ pub(crate) mod error;
 
 const DEFAULT_ROTATION_DAYS: u8 = 3;
 
-/// Primary structure for the AdsClient work
+/// Primary structure for the ads client.
 /// Holds the inner AdsClientInner (for handling requests), as well as the background worker for handling request queueing.
 /// This is intentionally kept low-complexity. It should either shunt a request to the background worker or pass it to `AdsClientInner` for any logic.
 pub(crate) struct AdsClient {
