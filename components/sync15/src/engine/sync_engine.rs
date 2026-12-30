@@ -128,6 +128,12 @@ pub trait SyncEngine {
         Ok(())
     }
 
+    /// With per-device engine choices, says whether the engine is listed in
+    /// `meta/global`, ie, whether per-account clients sync it.
+    fn set_in_meta_global(&self, _in_meta_global: bool) -> Result<()> {
+        Ok(())
+    }
+
     /// Supplies the engine with the current set of Sync clients (ie, other
     /// devices connected to the account). Might be called at any time.
     fn set_clients(&self, _get_client_data: &dyn Fn() -> ClientData) -> Result<()> {

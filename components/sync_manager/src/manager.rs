@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::TryFrom;
 use std::time::SystemTime;
 use sync15::client::{
-    persisted_enabled_engines, sync_multiple_with_command_processor, MemoryCachedState,
-    Sync15StorageClientInit, SyncRequestInfo,
+    persisted_enabled_engines, sync_multiple_with_command_processor, FinalUpload,
+    MemoryCachedState, Sync15StorageClientInit, SyncRequestInfo,
 };
 use sync15::clients_engine::{Command, CommandProcessor, CommandStatus, Settings};
 use sync15::engine::{EngineSyncAssociation, SyncEngine, SyncEngineId};
@@ -230,6 +230,10 @@ impl SyncManager {
             Some(SyncRequestInfo {
                 engine_choices_model: params.engine_choices_model,
                 enabled_engines: params.enabled_engines,
+                final_uploads: &[FinalUpload {
+                    engine: SyncEngineId::Tabs,
+                    build_record: tabs::TabsEngine::disabled_record,
+                }],
                 is_user_action: matches!(params.reason, SyncReason::User),
             }),
         );

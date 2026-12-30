@@ -53,7 +53,7 @@ pub(crate) fn engine_version(name: &str) -> Option<usize> {
 /// State that we require the app to persist to storage for us.
 /// It's a little unfortunate we need this. It tracks "declined engines", only
 /// needed in practice when there's no meta/global so we need to create one,
-/// and with per-device engine choices, the engines the app last declared.
+/// and with per-device choices, the last declaration and pending final uploads.
 ///
 /// Apps are expected to treat this as opaque, so we support serializing it.
 #[derive(Debug, Serialize, Deserialize)]
@@ -69,6 +69,10 @@ pub enum PersistedGlobalState {
         /// chosen, so sync_manager can reset those it newly declares.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         enabled_engines: Option<Vec<String>>,
+        /// Engines whose device record still needs replacing. Missing on
+        /// upgrade, when we may have already missed a disable.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pending_final_uploads: Option<HashSet<String>>,
     },
 }
 
@@ -78,6 +82,7 @@ impl Default for PersistedGlobalState {
         PersistedGlobalState::V2 {
             declined: None,
             enabled_engines: None,
+            pending_final_uploads: None,
         }
     }
 }
@@ -162,12 +167,41 @@ impl PersistedGlobalState {
             Self::V2 { declined, .. } => *declined = Some(new_declined),
         }
     }
-    pub(crate) fn set_enabled_engines(&mut self, new_enabled_engines: Option<Vec<String>>) {
-        match self {
-            Self::V2 {
-                enabled_engines, ..
-            } => *enabled_engines = new_enabled_engines,
+
+    pub(crate) fn set_enabled_engines(
+        &mut self,
+        enabled: Option<Vec<String>>,
+        final_uploads: impl IntoIterator<Item = &'static str>,
+    ) {
+        let Self::V2 {
+            enabled_engines,
+            pending_final_uploads,
+            ..
+        } = self;
+        if let Some(current) = &enabled {
+            let first = pending_final_uploads.is_none();
+            let pending = pending_final_uploads.get_or_insert_default();
+            let previous = enabled_engines.as_deref().unwrap_or_default();
+            for name in final_uploads {
+                if current.iter().any(|e| e == name) {
+                    pending.remove(name);
+                } else if first || previous.iter().any(|e| e == name) {
+                    pending.insert(name.to_owned());
+                }
+            }
+        } else {
+            // Switching back to per-account choices.
+            *pending_final_uploads = None;
         }
+        *enabled_engines = enabled;
+    }
+
+    pub(crate) fn pending_final_uploads(&mut self) -> Option<&mut HashSet<String>> {
+        let Self::V2 {
+            pending_final_uploads,
+            ..
+        } = self;
+        pending_final_uploads.as_mut()
     }
 
     pub(crate) fn get_declined(&self) -> &[String] {
@@ -1145,10 +1179,7 @@ mod tests {
             uploaded_sync_ids: RefCell::new(vec![]),
             wiped: Cell::new(false),
         };
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: None,
-            enabled_engines: None,
-        };
+        let mut pgs = PersistedGlobalState::default();
 
         let mut state_machine = SetupStateMachine::for_full_sync(
             &client,
@@ -1261,10 +1292,7 @@ mod tests {
 
         // First a test where the "previous" global state is OK to reuse.
         {
-            let mut pgs = PersistedGlobalState::V2 {
-                declined: None,
-                enabled_engines: None,
-            };
+            let mut pgs = PersistedGlobalState::default();
             // A "previous" global state.
             let old_state = GlobalState {
                 config: InfoConfiguration::default(),
@@ -1292,10 +1320,7 @@ mod tests {
 
         // Now where the meta/global record on the server is later.
         {
-            let mut pgs = PersistedGlobalState::V2 {
-                declined: None,
-                enabled_engines: None,
-            };
+            let mut pgs = PersistedGlobalState::default();
             // A "previous" global state.
             let old_state = GlobalState {
                 config: InfoConfiguration::default(),
@@ -1325,10 +1350,7 @@ mod tests {
         // other record in it (eg, meta/syncids) was written later. We last saw
         // the collection at the same timestamp, so nothing has changed.
         {
-            let mut pgs = PersistedGlobalState::V2 {
-                declined: None,
-                enabled_engines: None,
-            };
+            let mut pgs = PersistedGlobalState::default();
             let old_state = GlobalState {
                 config: InfoConfiguration::default(),
                 collections: collections.clone(),
@@ -1355,10 +1377,7 @@ mod tests {
 
         // Where keys on the server is later.
         {
-            let mut pgs = PersistedGlobalState::V2 {
-                declined: None,
-                enabled_engines: None,
-            };
+            let mut pgs = PersistedGlobalState::default();
             // A "previous" global state.
             let old_state = GlobalState {
                 config: InfoConfiguration::default(),
@@ -1386,10 +1405,7 @@ mod tests {
 
         // Where there are engine-state changes.
         {
-            let mut pgs = PersistedGlobalState::V2 {
-                declined: None,
-                enabled_engines: None,
-            };
+            let mut pgs = PersistedGlobalState::default();
             // A "previous" global state.
             let old_state = GlobalState {
                 config: InfoConfiguration::default(),
@@ -1611,6 +1627,12 @@ mod tests {
         client.uploaded_globals.as_ref().unwrap().borrow().clone()
     }
 
+    fn with_declined(names: &[&str]) -> PersistedGlobalState {
+        let mut state = PersistedGlobalState::default();
+        state.set_declined(names.iter().map(ToString::to_string).collect());
+        state
+    }
+
     fn pgs_declined(pgs: &PersistedGlobalState) -> Option<HashSet<String>> {
         match pgs {
             PersistedGlobalState::V2 { declined, .. } => {
@@ -1666,7 +1688,7 @@ mod tests {
         let persisted = serde_json::to_string(&pgs).unwrap();
         assert!(!persisted.contains("enabled_engines"));
 
-        pgs.set_enabled_engines(Some(vec!["tabs".to_string()]));
+        pgs.set_enabled_engines(Some(vec!["tabs".to_string()]), []);
         let persisted = serde_json::to_string(&pgs).unwrap();
         assert_eq!(
             persisted_enabled_engines(Some(&persisted)),
@@ -1675,11 +1697,48 @@ mod tests {
     }
 
     #[test]
-    fn test_new_global_omits_declined() {
-        let pgs = PersistedGlobalState::V2 {
-            declined: Some(vec!["passwords".to_string()]),
-            enabled_engines: None,
+    fn test_pending_final_uploads() {
+        // This device had already disabled tabs before upgrading.
+        let old = r#"{"schema_version":"V2","enabled_engines":["passwords"]}"#;
+        let mut pgs: PersistedGlobalState = serde_json::from_str(old).unwrap();
+        let disable =
+            |pgs: &mut PersistedGlobalState| pgs.set_enabled_engines(Some(vec![]), ["tabs"]);
+        disable(&mut pgs);
+        // Only engines that opted in are queued. A failed upload survives restart.
+        assert_eq!(
+            pgs.pending_final_uploads().unwrap(),
+            &HashSet::from(["tabs".to_owned()])
+        );
+        let persisted = serde_json::to_string(&pgs).unwrap();
+        // Retry state mustn't hide a later re-enable from the sync manager.
+        assert_eq!(persisted_enabled_engines(Some(&persisted)), Some(vec![]));
+        let mut pgs = serde_json::from_str(&persisted).unwrap();
+        disable(&mut pgs);
+        assert!(pgs.pending_final_uploads().unwrap().remove("tabs"));
+        // Once completed, another declaration doesn't repeat the upload.
+        disable(&mut pgs);
+        assert!(pgs.pending_final_uploads().unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_cancel_final_upload() {
+        let mut pgs = PersistedGlobalState::default();
+        let declare = |pgs: &mut PersistedGlobalState, enabled| {
+            pgs.set_enabled_engines(Some(enabled), ["tabs"]);
+            pgs.pending_final_uploads().unwrap().contains("tabs")
         };
+        assert!(!declare(&mut pgs, vec!["tabs".into()]));
+        assert!(declare(&mut pgs, vec![]));
+        assert!(!declare(&mut pgs, vec!["tabs".into()]));
+        assert!(declare(&mut pgs, vec![]));
+        // Returning to per-account choices clears pending uploads too.
+        pgs.set_enabled_engines(None, []);
+        assert!(pgs.pending_final_uploads().is_none());
+    }
+
+    #[test]
+    fn test_new_global_omits_declined() {
+        let pgs = with_declined(&["passwords"]);
         let global = new_global(&pgs);
         assert_eq!(
             engine_names(&global),
@@ -1709,10 +1768,7 @@ mod tests {
             ]),
             &root_key,
         );
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec![]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&[]);
         let state = run(&client, &root_key, &mut pgs).expect("should work");
         assert_eq!(client.sync_ids_fetches.get(), 1);
         let uploaded = uploaded(&client);
@@ -1740,10 +1796,7 @@ mod tests {
         mg.engines.get_mut("bookmarks").unwrap().version = 1;
         mg.engines.get_mut("history").unwrap().version = 2;
         let client = recording_client(mg, sync_ids_not_found(), &root_key);
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec![]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&[]);
         let mut sm = SetupStateMachine::for_full_sync(
             &client,
             &root_key,
@@ -1777,10 +1830,7 @@ mod tests {
             r.global_sync_id = Some("syncIDOTHERR".into());
         }
         let client = recording_client(meta_global_without(&["history"], &[]), response, &root_key);
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec![]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&[]);
         run(&client, &root_key, &mut pgs).expect("should work");
         assert_ne!(
             uploaded(&client)[0].engines["history"].sync_id,
@@ -1802,10 +1852,7 @@ mod tests {
         for response in [sync_ids_not_found(), unparseable] {
             let client =
                 recording_client(meta_global_without(&["history"], &[]), response, &root_key);
-            let mut pgs = PersistedGlobalState::V2 {
-                declined: Some(vec![]),
-                enabled_engines: None,
-            };
+            let mut pgs = with_declined(&[]);
             run(&client, &root_key, &mut pgs).expect("should mint as before");
             let uploaded = uploaded(&client);
             assert_eq!(uploaded.len(), 1);
@@ -1837,10 +1884,7 @@ mod tests {
             let mut enabled_changes = HashMap::new();
             enabled_changes.insert("tabs".to_string(), false);
             let changes = EngineChoicesModel::Account { enabled_changes };
-            let mut pgs = PersistedGlobalState::V2 {
-                declined: Some(vec!["passwords".to_string()]),
-                enabled_engines: None,
-            };
+            let mut pgs = with_declined(&["passwords"]);
             let mut sm = SetupStateMachine::for_full_sync(
                 &client,
                 &root_key,
@@ -1870,10 +1914,7 @@ mod tests {
             }),
             &root_key,
         );
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec!["passwords".to_string()]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&["passwords"]);
         let state = run(&client, &root_key, &mut pgs).expect("should work");
         assert_eq!(client.sync_ids_fetches.get(), 0);
         assert!(uploaded(&client).is_empty());
@@ -1910,10 +1951,7 @@ mod tests {
             ]),
             &root_key,
         );
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec!["passwords".to_string(), "history".to_string()]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&["passwords", "history"]);
         let mut sm = SetupStateMachine::for_full_sync(
             &client,
             &root_key,
@@ -1952,10 +1990,7 @@ mod tests {
             sync_ids_not_found(),
             &root_key,
         );
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec!["passwords".to_string()]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&["passwords"]);
         run(&client, &root_key, &mut pgs).expect("should work");
         // We adopted the remote declined list, as usual.
         assert_eq!(pgs_declined(&pgs), Some(string_set(&["history"])));
@@ -1999,10 +2034,7 @@ mod tests {
             sync_ids_not_found(),
             &root_key,
         );
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec![]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&[]);
         run(&client, &root_key, &mut pgs).expect("should work");
         assert_eq!(pgs_declined(&pgs), Some(string_set(&declined)));
         assert!(uploaded(&client).is_empty());
@@ -2020,10 +2052,7 @@ mod tests {
             sync_ids(&[("tabs", 1, "tabsREGIDAAA")]),
             &root_key,
         );
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec!["bookmarks".to_string()]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&["bookmarks"]);
         let mut sm = SetupStateMachine::for_full_sync(
             &client,
             &root_key,
@@ -2101,10 +2130,7 @@ mod tests {
         for (declined, expected) in [(vec![], "history"), (vec!["tabs"], "tabs")] {
             let client =
                 recording_client(meta_global(&[], &declined), sync_ids_not_found(), &root_key);
-            let mut pgs = PersistedGlobalState::V2 {
-                declined: Some(vec!["history".to_string()]),
-                enabled_engines: None,
-            };
+            let mut pgs = with_declined(&["history"]);
             let mut sm = SetupStateMachine::for_full_sync(
                 &client,
                 &root_key,
@@ -2171,10 +2197,7 @@ mod tests {
         *client.meta_global.get_mut() = Ok(Sync15ClientResponse::Error(ErrorResponse::NotFound {
             route: "storage/meta/global".into(),
         }));
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec!["passwords".to_string()]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&["passwords"]);
         let mut sm = SetupStateMachine::for_full_sync(
             &client,
             &root_key,
@@ -2205,10 +2228,7 @@ mod tests {
             sync_ids_not_found(),
             &root_key,
         );
-        let mut pgs = PersistedGlobalState::V2 {
-            declined: Some(vec!["passwords".to_string()]),
-            enabled_engines: None,
-        };
+        let mut pgs = with_declined(&["passwords"]);
         let state = run(&client, &root_key, &mut pgs).expect("should work");
         assert!(!state.per_device);
 

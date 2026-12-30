@@ -365,6 +365,62 @@ fn test_disabled_engine_is_reset(c0: &mut TestClient, _c1: &mut TestClient) {
     assert!(!tabs_connected(c0));
 }
 
+fn set_local_tab(c: &TestClient) {
+    c.tabs_store.set_local_tabs(vec![tabs::RemoteTabRecord {
+        url_history: vec!["https://example.org/".into()],
+        ..Default::default()
+    }]);
+}
+
+// SYNC-5606: A legacy decline deletes the collection without sending
+// tombstones. The per-device client must drop cached tabs and keep its IDs.
+fn test_legacy_disable_tabs(legacy: &mut TestClient, device: &mut TestClient) {
+    set_local_tab(legacy);
+    sync(legacy, EngineChoicesModel::default());
+    sync(device, Device);
+    assert_eq!(device.tabs_store.get_all()[0].remote_tabs.len(), 1);
+    let ids = device.engine_assoc(SyncEngineId::Tabs).unwrap();
+
+    sync(legacy, set_tabs(false));
+    assert!(sync(device, Device).contains("tabs"));
+    assert!(device.tabs_store.get_all().is_empty());
+    assert_eq!(device.engine_assoc(SyncEngineId::Tabs).unwrap(), ids);
+}
+
+// A partial sync leaves our tabs alone, but disabling tabs replaces our
+// last record so incremental readers stop showing them.
+fn test_disable_tabs(c0: &mut TestClient, c1: &mut TestClient) {
+    set_local_tab(c0);
+    let check = |c: &mut TestClient, disabled: bool| {
+        sync_declaring(c, Some(&["tabs"]), &["tabs"]);
+        let remote = c.tabs_store.get_all();
+        assert_eq!(remote.len(), 1);
+        assert_eq!(remote[0].tabs_disabled, disabled);
+        assert_eq!(remote[0].remote_tabs.is_empty(), disabled);
+    };
+    sync_declaring(c0, Some(&["tabs"]), &["tabs"]);
+    check(c1, false);
+    let global = meta_global(c0);
+    sync_declaring(c0, Some(&["tabs"]), &[]);
+    check(c1, false);
+    sync_declaring(c0, Some(&[]), &[]);
+    assert!(!tabs_connected(c0));
+    assert_eq!(meta_global(c0), global);
+    check(c1, true);
+    sync_declaring(c0, Some(&["tabs"]), &["tabs"]);
+    check(c1, false);
+
+    // c1 only downloaded tabs. Disabling them shouldn't create a record.
+    sync_declaring(c1, Some(&[]), &[]);
+    sync_declaring(c0, Some(&["tabs"]), &["tabs"]);
+    assert!(c0.tabs_store.get_all().is_empty());
+
+    // c0 can still clear its existing record after losing all local state.
+    c0.fully_reset_local_db().unwrap();
+    sync_declaring(c0, Some(&[]), &[]);
+    check(c1, true);
+}
+
 // A per-device client which has yet to make any choices doesn't sync the
 // engines the account declined, but reports the account's choices so the app
 // can adopt them. Once it has made its choices, the account's don't matter.
@@ -416,6 +472,8 @@ pub fn get_test_group() -> TestGroup {
                 "test_account_choices_reported",
                 test_account_choices_reported,
             ),
+            ("test_legacy_disable_tabs", test_legacy_disable_tabs),
+            ("test_disable_tabs", test_disable_tabs),
             (
                 "test_disabled_engine_is_reset",
                 test_disabled_engine_is_reset,

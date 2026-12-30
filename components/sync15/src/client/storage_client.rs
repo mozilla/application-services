@@ -331,6 +331,20 @@ impl Sync15StorageClient {
         })
     }
 
+    /// Request just the matching ID, without downloading the record's contents.
+    pub(crate) fn record_exists(
+        &self,
+        collection: CollectionName,
+        id: &Guid,
+    ) -> error::Result<bool> {
+        let request = CollectionRequest::new(collection).ids([id.clone()]);
+        match self.collection_request::<Vec<Guid>>(Method::Get, request)? {
+            Sync15ClientResponse::Success { record, .. } => Ok(record.contains(id)),
+            Sync15ClientResponse::Error(ErrorResponse::NotFound { .. }) => Ok(false),
+            other => Err(other.create_storage_error()),
+        }
+    }
+
     pub fn get_encrypted_records(
         &self,
         collection_request: CollectionRequest,

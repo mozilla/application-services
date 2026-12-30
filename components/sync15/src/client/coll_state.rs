@@ -21,6 +21,25 @@ pub struct CollState {
     pub key: KeyBundle,
 }
 
+impl CollState {
+    pub(crate) fn new(
+        global: &GlobalState,
+        root_key: &KeyBundle,
+        name: &str,
+    ) -> error::Result<Self> {
+        let keys = CollectionKeys::from_encrypted_payload(
+            global.keys.clone(),
+            global.keys_timestamp,
+            root_key,
+        )?;
+        Ok(Self {
+            config: global.config.clone(),
+            last_modified: global.collections.get(name).copied().unwrap_or_default(),
+            key: keys.key_for_collection(name).clone(),
+        })
+    }
+}
+
 /// This mini state-machine helps build a CollState
 #[derive(Debug)]
 pub enum LocalCollState {
@@ -75,26 +94,8 @@ impl<'state> LocalCollStateMachine<'state> {
                             if ids.global == meta_global.sync_id
                                 && ids.coll == engine_meta.sync_id =>
                         {
-                            // We are done - build the CollState
-                            let coll_keys = CollectionKeys::from_encrypted_payload(
-                                self.global_state.keys.clone(),
-                                self.global_state.keys_timestamp,
-                                self.root_key,
-                            )?;
-                            let key = coll_keys.key_for_collection(name).clone();
-                            let name = engine.collection_name();
-                            let config = self.global_state.config.clone();
-                            let last_modified = self
-                                .global_state
-                                .collections
-                                .get(name.as_ref())
-                                .cloned()
-                                .unwrap_or_default();
-                            let coll_state = CollState {
-                                config,
-                                last_modified,
-                                key,
-                            };
+                            let coll_state =
+                                CollState::new(self.global_state, self.root_key, name)?;
                             Ok(LocalCollState::Ready { coll_state })
                         }
                         _ => Ok(LocalCollState::SyncIdChanged {

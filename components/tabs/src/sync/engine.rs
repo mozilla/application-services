@@ -77,7 +77,30 @@ pub struct TabsEngine {
     pub local_id: RwLock<String>,
 }
 
+impl TabsRecord {
+    fn into_bso(self) -> Result<OutgoingBso> {
+        let envelope = OutgoingEnvelope {
+            id: self.id.as_str().into(),
+            ttl: Some(TABS_CLIENT_TTL),
+            ..Default::default()
+        };
+        Ok(OutgoingBso::from_content(envelope, self)?)
+    }
+}
+
 impl TabsEngine {
+    /// Replace our record so incremental readers stop showing our tabs. The
+    /// app may have restarted without opening the tabs store.
+    pub fn disabled_record(device_id: &str, device_name: &str) -> Result<OutgoingBso> {
+        TabsRecord {
+            id: device_id.into(),
+            client_name: device_name.into(),
+            tabs_disabled: true,
+            ..Default::default()
+        }
+        .into_bso()
+    }
+
     pub fn new(store: Arc<TabsStore>) -> Self {
         Self {
             store,
@@ -108,6 +131,25 @@ impl SyncEngine for TabsEngine {
 
     fn reset_last_sync(&self) -> Result<()> {
         self.set_last_sync(ServerTimestamp(0))
+    }
+
+    // A per-account client disabling tabs can delete the collection.
+    // Refetch when tabs leaves meta/global, keeping our sync IDs.
+    fn set_in_meta_global(&self, in_meta_global: bool) -> Result<()> {
+        let mut storage = self.store.storage.lock().unwrap();
+        let was = storage
+            .get_meta(schema::IN_META_GLOBAL_KEY)?
+            .unwrap_or(true);
+        if was == in_meta_global {
+            return Ok(());
+        }
+        if !in_meta_global {
+            info!("Tabs left meta/global; refetching remote tabs");
+            storage.put_meta(schema::LAST_SYNC_META_KEY, &0)?;
+            storage.wipe_remote_tabs()?;
+        }
+        storage.put_meta(schema::IN_META_GLOBAL_KEY, &in_meta_global)?;
+        Ok(())
     }
 
     fn set_clients(&self, get_client_data: &dyn Fn() -> ClientData) -> Result<()> {
@@ -227,13 +269,7 @@ impl SyncEngine for TabsEngine {
         super::prepare_for_upload(&mut record);
 
         trace!("outgoing {record}");
-        let envelope = OutgoingEnvelope {
-            id: local_id.as_str().into(),
-            ttl: Some(TABS_CLIENT_TTL),
-            ..Default::default()
-        };
-        // XXX - outgoing telem?
-        Ok(vec![OutgoingBso::from_content(envelope, record)?])
+        Ok(vec![record.into_bso()?])
     }
 
     fn set_uploaded(&self, new_timestamp: ServerTimestamp, ids: Vec<Guid>) -> Result<()> {
@@ -262,6 +298,7 @@ impl SyncEngine for TabsEngine {
         self.set_last_sync(ServerTimestamp(0))?;
         let mut storage = self.store.storage.lock().unwrap();
         storage.delete_meta(schema::REMOTE_CLIENTS_KEY)?;
+        storage.delete_meta(schema::IN_META_GLOBAL_KEY)?;
         storage.wipe_remote_tabs()?;
         match assoc {
             EngineSyncAssociation::Disconnected => {
@@ -525,6 +562,54 @@ pub mod test {
         assert!(STORE_FOR_MANAGER.lock().unwrap().upgrade().is_none());
     }
 
+    fn stored_clients(engine: &TabsEngine) -> i64 {
+        let mut storage = engine.store.storage.lock().unwrap();
+        let db = storage.open_if_exists().unwrap().unwrap();
+        db.conn_ext_query_one("SELECT COUNT(*) FROM tabs").unwrap()
+    }
+
+    #[test]
+    fn test_refetches_when_tabs_leaves_meta_global() {
+        error_support::init_for_tests();
+        let engine = TabsEngine::new(Arc::new(TabsStore::new_with_mem_path(
+            "test-leaves-meta-global",
+        )));
+        let ids = EngineSyncAssociation::Connected(CollSyncIds {
+            global: Guid::random(),
+            coll: Guid::random(),
+        });
+        engine.reset(&ids).unwrap();
+        // On upgrade we might already have missed tabs leaving meta/global.
+        for (published, reset) in [(false, true), (false, false), (true, false), (false, true)] {
+            let record = json!({ "id": "other", "clientName": "", "tabs": [] });
+            let incoming = vec![IncomingBso::from_test_content(record)];
+            engine
+                .stage_incoming(incoming, &mut telemetry::Engine::new("tabs"))
+                .unwrap();
+            engine.set_last_sync(ServerTimestamp(123)).unwrap();
+            engine.set_in_meta_global(published).unwrap();
+            assert_eq!(stored_clients(&engine) == 0, reset);
+            assert_eq!(
+                engine.last_sync().unwrap() == Some(ServerTimestamp(0)),
+                reset
+            );
+        }
+        assert_eq!(engine.get_sync_assoc().unwrap(), ids);
+    }
+
+    #[test]
+    fn test_disabled_record_without_store() {
+        let record = TabsEngine::disabled_record("my-device", "Phone").unwrap();
+        assert_eq!(record.envelope.id, "my-device");
+        assert_eq!(record.envelope.ttl, Some(TABS_CLIENT_TTL));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&record.payload).unwrap(),
+            json!({
+                "id": "my-device", "clientName": "Phone", "tabs": [], "tabsDisabled": true
+            })
+        );
+    }
+
     #[test]
     fn test_apply_timestamp() {
         error_support::init_for_tests();
@@ -573,15 +658,6 @@ pub mod test {
         let engine = TabsEngine::new(Arc::new(TabsStore::new_with_mem_path(
             "test-stale-clients-without-download",
         )));
-        let stored_clients = |engine: &TabsEngine| -> i64 {
-            let mut storage = engine.store.storage.lock().unwrap();
-            storage
-                .open_if_exists()
-                .unwrap()
-                .unwrap()
-                .conn_ext_query_one("SELECT COUNT(*) FROM tabs")
-                .unwrap()
-        };
         let mut telem = telemetry::Engine::new("tabs");
         let ttl_ms = (TABS_CLIENT_TTL as i64) * 1000;
 
