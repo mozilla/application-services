@@ -1,6 +1,6 @@
 # Contributing to Application Services
 
-Anyone is welcome to help with the [Application Services](index.md) project. Feel free to get in touch with [other community members on Matrix or through issues on GitHub.](./index.md#contact-us)
+Anyone is welcome to help with the [Application Services](README.md) project. Feel free to get in touch with [other community members on Matrix or through issues on GitHub.](README.md#contact-us)
 
 Participation in this project is governed by the
 [Mozilla Community Participation Guidelines](https://www.mozilla.org/en-US/about/governance/policies/participation/).
