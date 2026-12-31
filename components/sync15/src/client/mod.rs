@@ -37,5 +37,6 @@ pub use storage_client::{
     SetupStorageClient, Sync15ClientResponse, Sync15StorageClient, Sync15StorageClientInit,
 };
 pub use sync_multiple::{
-    MemoryCachedState, SyncRequestInfo, sync_multiple, sync_multiple_with_command_processor,
+    FinalUpload, MemoryCachedState, SyncRequestInfo, sync_multiple,
+    sync_multiple_with_command_processor,
 };

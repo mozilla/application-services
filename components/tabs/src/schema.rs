@@ -44,6 +44,7 @@ const CREATE_PENDING_REMOTE_DELETE_TABLE_SQL: &str = "
 pub(crate) static LAST_SYNC_META_KEY: &str = "last_sync_time";
 pub(crate) static GLOBAL_SYNCID_META_KEY: &str = "global_sync_id";
 pub(crate) static COLLECTION_SYNCID_META_KEY: &str = "tabs_sync_id";
+pub(crate) static IN_META_GLOBAL_KEY: &str = "in_meta_global";
 // Tabs stores this in the meta table due to a unique requirement that we only know the list
 // of connected clients when syncing, however getting the list of tabs could be called at anytime
 // so we store it so we can translate from the tabs sync record ID to the FxA device id for the client

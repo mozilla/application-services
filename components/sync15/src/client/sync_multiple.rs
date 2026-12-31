@@ -10,6 +10,7 @@ use super::state::{
 };
 use super::status::{ServiceStatus, SyncResult};
 use super::storage_client::{BackoffListener, Sync15StorageClient, Sync15StorageClientInit};
+use super::{CollState, CollectionUpdate};
 use crate::clients_engine::{self, CLIENTS_TTL_REFRESH, CommandProcessor};
 use crate::engine::{EngineSyncAssociation, SyncEngine, SyncEngineId};
 use crate::error::{Error, debug, info, trace, warn};
@@ -146,6 +147,7 @@ pub fn sync_multiple_with_command_processor(
         interruptee,
         engine_choices_model: req_info.engine_choices_model,
         enabled_engines: req_info.enabled_engines,
+        final_uploads: req_info.final_uploads,
         backoff: backoff.clone(),
         root_sync_key,
         result: &mut sync_result,
@@ -192,6 +194,14 @@ fn hashed_device_id(fxa_device_id: &str, hashed_uid: &str) -> Option<String> {
     }
 }
 
+/// Opt in to replacing this device's record when the engine is disabled.
+/// The builder takes the device ID and name and must work without a store.
+#[derive(Debug)]
+pub struct FinalUpload {
+    pub engine: SyncEngineId,
+    pub build_record: fn(&str, &str) -> anyhow::Result<crate::bso::OutgoingBso>,
+}
+
 /// This is essentially a bag of information that the sync manager knows, but
 /// otherwise we won't. It should probably be rethought if it gains many more
 /// fields.
@@ -203,6 +213,7 @@ pub struct SyncRequestInfo {
     /// `Some` is remembered in the persisted state for
     /// `persisted_enabled_engines`, while `None` keeps what was remembered.
     pub enabled_engines: Option<Vec<String>>,
+    pub final_uploads: &'static [FinalUpload],
     pub is_user_action: bool,
 }
 
@@ -216,6 +227,7 @@ struct SyncMultipleDriver<'info, 'res, 'pgs, 'mcs> {
     backoff: BackoffListener,
     engine_choices_model: EngineChoicesModel,
     enabled_engines: Option<Vec<String>>,
+    final_uploads: &'static [FinalUpload],
     result: &'res mut SyncResult,
     persisted_global_state: &'pgs mut Option<String>,
     mem_cached_state: &'mcs mut MemoryCachedState,
@@ -232,9 +244,12 @@ impl SyncMultipleDriver<'_, '_, '_, '_> {
         // previous declaration, so the sync manager can still tell which
         // engines are newly enabled when the app next declares them.
         if !self.per_device() {
-            pgs.set_enabled_engines(None);
+            pgs.set_enabled_engines(None, []);
         } else if let Some(enabled_engines) = &self.enabled_engines {
-            pgs.set_enabled_engines(Some(enabled_engines.clone()));
+            pgs.set_enabled_engines(
+                Some(enabled_engines.clone()),
+                self.final_uploads.iter().map(|u| u.engine.name()),
+            );
         }
 
         info!("Preparing client info");
@@ -292,8 +307,16 @@ impl SyncMultipleDriver<'_, '_, '_, '_> {
 
         info!("Synchronizing engines");
 
-        let telem_sync =
+        let mut telem_sync =
             self.sync_engines(&client_info, &mut global_state, clients_engine.as_ref());
+        if self.per_device() && self.enabled_engines.is_some() {
+            self.send_final_uploads(
+                &client_info.client,
+                &global_state,
+                &mut pgs,
+                &mut telem_sync,
+            )?;
+        }
         self.result.telemetry.sync(telem_sync);
 
         info!("Finished syncing engines.");
@@ -381,33 +404,120 @@ impl SyncMultipleDriver<'_, '_, '_, '_> {
                 self.interruptee,
             );
 
-            match result {
-                Ok(()) => info!("Sync of {} was successful!", name),
-                Err(ref e) => {
-                    warn!("Sync of {} failed! {:?}", name, e);
-                    let this_status = ServiceStatus::from_err(e);
-                    // The only error which forces us to discard our state is an
-                    // auth error.
-                    self.saw_auth_error =
-                        self.saw_auth_error || this_status == ServiceStatus::AuthenticationError;
-                    telem_engine.failure(e);
-                    // If the failure from the engine looks like anything other than
-                    // a "engine error" we don't bother trying the others.
-                    if this_status != ServiceStatus::OtherError {
-                        telem_sync.engine(telem_engine);
-                        self.result.engine_results.insert(name.into(), result);
-                        self.result.service_status = this_status;
-                        break;
-                    }
-                }
-            }
-            telem_sync.engine(telem_engine);
+            let stop = self.record_engine_result(&name, &result, telem_engine, &mut telem_sync);
             self.result.engine_results.insert(name.into(), result);
+            if let Some(status) = stop {
+                self.result.service_status = status;
+                break;
+            }
             if self.was_interrupted() {
                 break;
             }
         }
         telem_sync
+    }
+
+    // An engine error only affects that engine. Service errors stop further
+    // requests, and an auth error also invalidates our cached client.
+    fn record_engine_result(
+        &mut self,
+        name: &str,
+        result: &crate::Result<()>,
+        mut engine: telemetry::Engine,
+        sync: &mut telemetry::SyncTelemetry,
+    ) -> Option<ServiceStatus> {
+        let stop = match result {
+            Ok(()) => {
+                info!("Sync of {} was successful!", name);
+                None
+            }
+            Err(e) => {
+                warn!("Sync of {} failed! {:?}", name, e);
+                engine.failure(e);
+                let status = ServiceStatus::from_err(e);
+                self.saw_auth_error |= status == ServiceStatus::AuthenticationError;
+                (status != ServiceStatus::OtherError).then_some(status)
+            }
+        };
+        sync.engine(engine);
+        stop
+    }
+
+    // Final uploads are best effort. Keep failures pending for the next
+    // declaration, even if the app restarts without opening the store.
+    fn send_final_uploads(
+        &mut self,
+        client: &Sync15StorageClient,
+        global: &GlobalState,
+        pgs: &mut PersistedGlobalState,
+        telem_sync: &mut telemetry::SyncTelemetry,
+    ) -> crate::Result<()> {
+        let (Some(pending), Some(processor)) =
+            (pgs.pending_final_uploads(), self.command_processor)
+        else {
+            return Ok(());
+        };
+        if pending.is_empty() || self.result.service_status != ServiceStatus::Ok {
+            return Ok(());
+        }
+        let device = processor.settings();
+        for upload in self.final_uploads {
+            let name = upload.engine.name();
+            if !pending.contains(name) {
+                continue;
+            }
+            if self.was_interrupted() || self.backoff.get_required_wait(false).is_some() {
+                break;
+            }
+            let mut telem = telemetry::Engine::new(name);
+            let result = self.send_final_upload(client, global, upload, device, &mut telem);
+            if result.is_ok() {
+                pending.remove(name);
+            }
+            if self
+                .record_engine_result(name, &result, telem, telem_sync)
+                .is_some()
+            {
+                break;
+            }
+        }
+        *self.persisted_global_state = Some(serde_json::to_string(pgs)?);
+        Ok(())
+    }
+
+    fn send_final_upload(
+        &self,
+        client: &Sync15StorageClient,
+        global: &GlobalState,
+        upload: &FinalUpload,
+        device: &clients_engine::Settings,
+        telem: &mut telemetry::Engine,
+    ) -> crate::Result<()> {
+        let name = upload.engine.name();
+        if !global.collections.contains_key(name) {
+            return Ok(());
+        }
+        // Enforce the same engine version checks as an ordinary sync.
+        global.engine_meta(name)?;
+        let record = (upload.build_record)(&device.fxa_device_id, &device.device_name)?;
+        let id = record.envelope.id.clone();
+        if !client.record_exists(name.into(), &id)? {
+            return Ok(());
+        }
+        self.interruptee.err_if_interrupted()?;
+        if let Some(wait) = client.backoff.get_required_wait(false) {
+            return Err(Error::BackoffError(SystemTime::now() + wait));
+        }
+        let state = CollState::new(global, self.root_sync_key, name)?;
+        let update =
+            CollectionUpdate::new_from_changeset(client, &state, name.into(), vec![record], true)?;
+        if !update.upload()?.successful_ids.contains(&id) {
+            return Err(Error::RecordUploadFailed);
+        }
+        let mut sent = telemetry::EngineOutgoing::new();
+        sent.sent(1);
+        telem.outgoing(sent);
+        Ok(())
     }
 
     fn run_state_machine(

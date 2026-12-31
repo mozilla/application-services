@@ -106,6 +106,10 @@
 
 ## 🔧 What's Fixed 🔧
 
+### Tabs
+
+- With per-device sync, turning off tab sync clears this device's tabs on other devices. Mobile clients also drop cached tabs deleted by a device using account-wide sync. ([#7943](https://github.com/mozilla/application-services/pull/7943))
+
 ### Nimbus
 
 - `nimbus-cli open` now works correctly on Android. ([#7849](https://github.com/mozilla/application-services/pull/7849))

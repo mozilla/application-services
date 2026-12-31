@@ -127,8 +127,7 @@ impl From<TabsRecordTabGroup> for TabGroup {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(Default))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 /// This struct mirrors what is stored on the server as the top-level payload.
 pub struct TabsRecord {

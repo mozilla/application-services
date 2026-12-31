@@ -38,6 +38,9 @@ pub fn synchronize_with_clients_engine(
     };
 
     engine.sync_started()?;
+    if global_state.per_device {
+        engine.set_in_meta_global(global_state.global.engines.contains_key(&*collection))?;
+    }
     if let Some(clients) = clients {
         engine.set_clients(&|| clients.get_client_data())?;
     }
